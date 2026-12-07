@@ -284,6 +284,23 @@ yolo-kimi() {
 	claude --dangerously-skip-permissions "$@"
 }
 
+# Claude Code harness powered by SubQ Savant via Vercel AI Gateway.
+yolo-savant() {
+	if [[ -z "$AI_GATEWAY_API_KEY" ]]; then
+		echo "AI_GATEWAY_API_KEY not set — create a Vercel AI Gateway key and export it in private/additional_aliases.sh" >&2
+		return 1
+	fi
+	local model='claude-code/subquadratic/subq-savant-1.4[1m]'
+	print -P -u2 -- '%F{yellow}SAVANT MODE — prompts go to Vercel and Subquadratic. Personal/public work only.%f'
+	ANTHROPIC_BASE_URL='https://ai-gateway.vercel.sh/claude-code' \
+	ANTHROPIC_AUTH_TOKEN="$AI_GATEWAY_API_KEY" \
+	ANTHROPIC_API_KEY='' \
+	ANTHROPIC_CUSTOM_HEADERS='' \
+	ANTHROPIC_MODEL="$model" \
+	ANTHROPIC_SMALL_FAST_MODEL="$model" \
+	claude --dangerously-skip-permissions "$@"
+}
+
 # Pi coding agent powered by Moonshot Kimi (provider defined in pi/agent/models.json, symlinked to ~/.pi/agent/models.json by symdotfiles).
 kimi-pi() {
 	if [[ -z "$MOONSHOT_API_KEY" ]]; then
