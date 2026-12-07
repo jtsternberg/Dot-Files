@@ -1,21 +1,30 @@
-# Kimi (Moonshot AI) Coding Helpers
+# Coding-Agent Backends (Alternate Providers)
 
 Shell functions in `.misc-functions` that run existing coding-agent harnesses
-(Claude Code, Pi, Aider) against Moonshot AI's Kimi models instead of their
-default backends. Added in commits `1ad9043` (`yolo-kimi`) and `69391b8`
-(`kimi-pi`, `kimi-aider`).
+(Claude Code, Pi, Aider, Codex) against alternate model providers instead of
+their default backends. Currently: Kimi (Moonshot AI) and SubQ Savant.
 
-Why: Kimi is a cheap, capable coding model — useful as an alternate backend
-for personal projects where Anthropic/OpenAI spend isn't justified.
+Why: cheap, capable coding models are useful as an alternate backend for
+personal projects where Anthropic/OpenAI spend isn't justified.
 
 ## ⚠️ Data boundary
 
-Prompts go to **Moonshot AI (China)**. Personal/public work ONLY — no work
-code, secrets, or customer data. Every helper prints a yellow banner on
-invocation so this is impossible to forget. Keep that banner in any future
-helper that sends prompts outside trusted providers.
+Prompts may go to providers outside your trusted default. Personal/public work
+ONLY — no work code, secrets, or customer data. Every helper prints a yellow
+banner on invocation so this is impossible to forget. Keep that banner in any
+future helper that sends prompts outside trusted providers.
 
-## Setup
+Current boundaries:
+
+- **Kimi** → Moonshot AI (China)
+- **SubQ** → SubQ
+
+## Kimi (Moonshot AI)
+
+Added in commits `1ad9043` (`yolo-kimi`) and `69391b8` (`kimi-pi`,
+`kimi-aider`).
+
+### Setup
 
 1. **API key** — get one at <https://platform.moonshot.ai>, then:
    ```sh
@@ -45,7 +54,7 @@ helper that sends prompts outside trusted providers.
    }
    ```
 
-## The helpers
+### The helpers
 
 | Function    | Harness     | Endpoint style       | Runs                                                            |
 | ----------- | ----------- | -------------------- | --------------------------------------------------------------- |
@@ -53,7 +62,7 @@ helper that sends prompts outside trusted providers.
 | `kimi-pi`   | Pi          | `--provider` flag    | `pi --provider moonshot --model "${KIMI_MODEL:-kimi-k3}" "$@"`  |
 | `kimi-aider`| Aider       | OpenAI-compatible    | `aider --model "openai/${KIMI_MODEL:-kimi-k3}" --yes-always "$@"` |
 
-### `yolo-kimi`
+#### `yolo-kimi`
 
 Claude Code supports any Anthropic-compatible endpoint via env vars:
 
@@ -70,7 +79,7 @@ titles, compaction, etc.) — routed to the cheaper/faster K2.7 Code model.
 Named after the existing `yolo` convention: same harness + skip-permissions,
 different backend.
 
-### `kimi-aider`
+#### `kimi-aider`
 
 Aider (via litellm) speaks OpenAI-compatible APIs:
 
@@ -104,7 +113,7 @@ model and Moonshot has a hard temperature constraint:
 Both are passed via CLI flags (not symlinked to `~/.aider*`) so they only
 affect Kimi runs, never your default aider setup.
 
-## Models & overrides
+### Models & overrides
 
 Defaults are overridable via env vars — no need to edit the functions to try
 a new model:
