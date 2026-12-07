@@ -46,7 +46,7 @@ class CodexHomeShareTest extends TestCase {
 		file_put_contents( $this->root . '/codex', "#!/bin/sh\nprintf '%s\\n' \"\$CODEX_HOME\" \"\$@\"\nexit 7\n" );
 		chmod( $this->root . '/codex', 0700 );
 
-		foreach ( [ '1', '2', '3', '4' ] as $account ) {
+		foreach ( [ '1', '2', '3', '4', '5' ] as $account ) {
 			$home = $this->root . '/.codex-alt-' . $account;
 			[ $code, $out, $err ] = $this->shell( 'codex-alt', $account, 'login', '--device-auth' );
 
@@ -59,12 +59,12 @@ class CodexHomeShareTest extends TestCase {
 	}
 
 	public function testAlternateAccountRequiresOneValidSelector(): void {
-		foreach ( [ [], [ '0' ], [ '5' ], [ '01' ], [ 'work' ] ] as $args ) {
+		foreach ( [ [], [ '0' ], [ '6' ], [ '01' ], [ 'work' ] ] as $args ) {
 			[ $code, $out, $err ] = $this->shell( 'codex-alt', ...$args );
 
 			$this->assertSame( 2, $code, $err );
 			$this->assertSame( '', $out );
-			$this->assertStringContainsString( 'Usage: codex-alt <1|2|3|4>', $err );
+			$this->assertStringContainsString( 'Usage: codex-alt <1|2|3|4|5>', $err );
 		}
 		$this->assertSame( [], glob( $this->root . '/.codex-alt-*' ) );
 	}

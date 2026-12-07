@@ -513,10 +513,10 @@ _claudeping_install_lazy() {
 
 _codex_alt() {
 	if (( CURRENT == 2 )); then
-		_values 'Codex account' 1 2 3 4
+		_values 'Codex account' 1 2 3 4 5
 		return
 	fi
-	[[ $words[2] == [1-4] ]] || return 1
+	[[ $words[2] == [1-5] ]] || return 1
 	local -a words=(codex "${words[@]:2}")
 	local CURRENT=$(( CURRENT - 1 ))
 	_normal
