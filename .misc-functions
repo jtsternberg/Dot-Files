@@ -302,6 +302,7 @@ yolo-savant() (
 		-c "model_catalog_json=$HOME/.dotfiles/codex/subq-models.json" \
 		-c model_reasoning_effort=low \
 		-c web_search=disabled \
+		-c features.view_image=false \
 		"$@"
 )
 

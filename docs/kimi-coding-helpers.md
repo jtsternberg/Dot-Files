@@ -136,6 +136,9 @@ directly. Create a [SubQ key](https://console.subq.ai/) and export it as
 `SUBQ_API_KEY` in your shell or in `private/subq.env` (mode `600`). The
 launcher loads the key and provider settings for that invocation. It
 defaults to low reasoning effort and disables Codex's built-in web search.
+It also disables Codex's `view_image` tool. SubQ rejects image tool
+outputs (`input/N/output: must be string`), and once a screenshot lands in
+the history the session can't recover, even on resume.
 
 SubQ's free offer runs through December 13, 2026. Check the current
 [SubQ price](https://docs.subq.ai/using-the-api/models/) before running it later.
