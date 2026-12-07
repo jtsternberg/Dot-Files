@@ -254,6 +254,12 @@ HISTFILE=~/.zsh_history
 HISTSIZE=10000
 SAVEHIST=10000
 setopt appendhistory
+# Hotline plugin spawns `claude --session-id <uuid> -n 'hotline: …'` in the shell;
+# returning 1 keeps those out of history entirely (file, memory, fzf).
+zshaddhistory() {
+  [[ $1 == claude\ --session-id\ *\ -n\ \'hotline:* ]] && return 1
+  return 0
+}
 # https://github.com/ohmyzsh/ohmyzsh/tree/master/plugins/fzf
 # export FZF_BASE=/opt/homebrew/opt/fzf
 
