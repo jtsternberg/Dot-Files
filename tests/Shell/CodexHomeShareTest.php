@@ -28,20 +28,45 @@ class CodexHomeShareTest extends TestCase {
 
 	/** @return array{0:int,1:string,2:string} exit code, stdout, stderr */
 	private function share(): array {
+		return $this->shell( '_codex_home_share', $this->src, $this->dst );
+	}
+
+	/** @return array{0:int,1:string,2:string} exit code, stdout, stderr */
+	private function shell( string ...$args ): array {
 		$file = dirname( __DIR__, 2 ) . '/.misc-functions';
-		$cmd  = sprintf(
-			'zsh -fc %s',
-			escapeshellarg( sprintf(
-				'source %s; _codex_home_share %s %s',
-				escapeshellarg( $file ),
-				escapeshellarg( $this->src ),
-				escapeshellarg( $this->dst )
-			) )
-		);
+		$cmd  = [ 'zsh', '-fc', 'export HOME="$1" PATH="$1:$PATH"; source "$2"; shift 2; "$@"', 'zsh', $this->root, $file, ...$args ];
 		$proc = proc_open( $cmd, [ 1 => [ 'pipe', 'w' ], 2 => [ 'pipe', 'w' ] ], $pipes );
 		$out  = stream_get_contents( $pipes[1] );
 		$err  = stream_get_contents( $pipes[2] );
 		return [ proc_close( $proc ), $out, $err ];
+	}
+
+	public function testAlternateAccountsShareConfigAndForwardCodexArguments(): void {
+		symlink( $this->src, $this->root . '/.codex' );
+		file_put_contents( $this->root . '/codex', "#!/bin/sh\nprintf '%s\\n' \"\$CODEX_HOME\" \"\$@\"\nexit 7\n" );
+		chmod( $this->root . '/codex', 0700 );
+
+		foreach ( [ '1', '2', '3', '4' ] as $account ) {
+			$home = $this->root . '/.codex-alt-' . $account;
+			[ $code, $out, $err ] = $this->shell( 'codex-alt', $account, 'login', '--device-auth' );
+
+			$this->assertSame( 7, $code, $err );
+			$this->assertSame( '', $err );
+			$this->assertSame( [ $home, '-c', 'cli_auth_credentials_store="file"', 'login', '--device-auth' ], explode( "\n", rtrim( $out ) ) );
+			$this->assertSame( $this->root . '/.codex/config.toml', readlink( $home . '/config.toml' ) );
+			$this->assertFileDoesNotExist( $home . '/auth.json' );
+		}
+	}
+
+	public function testAlternateAccountRequiresOneValidSelector(): void {
+		foreach ( [ [], [ '0' ], [ '5' ], [ '01' ], [ 'work' ] ] as $args ) {
+			[ $code, $out, $err ] = $this->shell( 'codex-alt', ...$args );
+
+			$this->assertSame( 2, $code, $err );
+			$this->assertSame( '', $out );
+			$this->assertStringContainsString( 'Usage: codex-alt <1|2|3|4>', $err );
+		}
+		$this->assertSame( [], glob( $this->root . '/.codex-alt-*' ) );
 	}
 
 	private function listing(): array {

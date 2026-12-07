@@ -312,12 +312,24 @@ kimi-aider() {
 }
 
 # Codex under a specific ChatGPT account. `codex --profile` only layers config
-# and can't switch accounts, so each account gets its own CODEX_HOME (auth,
-# config, and session history stay separate).
+# and can't switch accounts, so each account gets its own CODEX_HOME for
+# credentials and session history. The launchers can still share config.
 codex-personal() { CODEX_HOME="$HOME/.codex" command codex "$@"; }
 codex-work() {
 	_codex_home_share "$HOME/.codex" "$HOME/.codex-work" || return
 	CODEX_HOME="$HOME/.codex-work" command codex "$@"
+}
+
+codex-alt() {
+	if [[ ${1-} != [1-4] ]]; then
+		print -u2 'Usage: codex-alt <1|2|3|4> [codex arguments...]'
+		return 2
+	fi
+	local account_home="$HOME/.codex-alt-$1"
+	shift
+	_codex_home_share "$HOME/.codex" "$account_home" || return
+	# Keep each slot's login in its own home even if the shared config uses a keyring.
+	CODEX_HOME="$account_home" command codex -c 'cli_auth_credentials_store="file"' "$@"
 }
 
 # Share config/plugins from <src> into <dst> by symlink: Codex has no config

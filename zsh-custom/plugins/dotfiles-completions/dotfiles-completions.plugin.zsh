@@ -511,6 +511,17 @@ _claudeping_install_lazy() {
 	_claudeping_install "$@"
 }
 
+_codex_alt() {
+	if (( CURRENT == 2 )); then
+		_values 'Codex account' 1 2 3 4
+		return
+	fi
+	[[ $words[2] == [1-4] ]] || return 1
+	local -a words=(codex "${words[@]:2}")
+	local CURRENT=$(( CURRENT - 1 ))
+	_normal
+}
+
 compdef _graveyard graveyard
 compdef _cmux_bak_lazy cmux-bak
 compdef _linux_catchup_lazy linux-catchup
@@ -527,6 +538,7 @@ compdef _herdr_lazy herdr
 compdef _claudeping_install_lazy claudeping-install
 compdef _op_lazy op
 compdef codex-personal=codex codex-work=codex
+compdef _codex_alt codex-alt
 compdef _setup_obsidian_vault setup-obsidian-vault
 compdef _obsidian_vault_chat obsidian-vault-chat
 compdef _init_obsidian_vault init-obsidian-vault
