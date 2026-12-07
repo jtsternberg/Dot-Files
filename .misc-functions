@@ -284,22 +284,26 @@ yolo-kimi() {
 	claude --dangerously-skip-permissions "$@"
 }
 
-# Claude Code harness powered by SubQ Savant via Vercel AI Gateway.
-yolo-savant() {
-	if [[ -z "$AI_GATEWAY_API_KEY" ]]; then
-		echo "AI_GATEWAY_API_KEY not set — create a Vercel AI Gateway key and export it in private/additional_aliases.sh" >&2
+# Codex harness powered by SubQ Savant over the Responses API.
+yolo-savant() (
+	local key_file="$HOME/.dotfiles/private/subq.env"
+	if [[ -z "$SUBQ_API_KEY" && -r "$key_file" ]]; then
+		source "$key_file"
+	fi
+	if [[ -z "$SUBQ_API_KEY" ]]; then
+		echo 'SUBQ_API_KEY not set — get a key at console.subq.ai and export it in private/subq.env' >&2
 		return 1
 	fi
-	local model='claude-code/subquadratic/subq-savant-1.4[1m]'
-	print -P -u2 -- '%F{yellow}SAVANT MODE — prompts go to Vercel and Subquadratic. Personal/public work only.%f'
-	ANTHROPIC_BASE_URL='https://ai-gateway.vercel.sh/claude-code' \
-	ANTHROPIC_AUTH_TOKEN="$AI_GATEWAY_API_KEY" \
-	ANTHROPIC_API_KEY='' \
-	ANTHROPIC_CUSTOM_HEADERS='' \
-	ANTHROPIC_MODEL="$model" \
-	ANTHROPIC_SMALL_FAST_MODEL="$model" \
-	claude --dangerously-skip-permissions "$@"
-}
+	print -P -u2 -- '%F{yellow}SAVANT MODE — prompts go to Subquadratic. Personal/public work only.%f'
+	SUBQ_API_KEY="$SUBQ_API_KEY" command codex --dangerously-bypass-approvals-and-sandbox \
+		--model subq-savant-1.4 \
+		-c model_provider=subq \
+		-c 'model_providers.subq={name="SubQ",base_url="https://api.subq.ai/v1",env_key="SUBQ_API_KEY",wire_api="responses"}' \
+		-c "model_catalog_json=$HOME/.dotfiles/codex/subq-models.json" \
+		-c model_reasoning_effort=low \
+		-c web_search=disabled \
+		"$@"
+)
 
 # Pi coding agent powered by Moonshot Kimi (provider defined in pi/agent/models.json, symlinked to ~/.pi/agent/models.json by symdotfiles).
 kimi-pi() {

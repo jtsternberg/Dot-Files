@@ -128,18 +128,17 @@ Naming: **Moonshot AI** is the company — API endpoints and keys live at
 docs live at `platform.kimi.ai`. Same company, two domains; don't let the
 mismatch fool you.
 
-## SubQ Savant in Claude Code
+## SubQ Savant in Codex
 
-`yolo-savant` launches Claude Code with the same permission bypass as
-`yolo-kimi`. Create a [Vercel AI Gateway key](https://vercel.com/d?title=AI+Gateway+API+Keys&to=/%5Bteam%5D/~/ai-gateway/api-keys),
-export it as `AI_GATEWAY_API_KEY` in `private/additional_aliases.sh`, and
-start a new shell. The override applies to that invocation of Claude Code.
+`yolo-savant` launches Codex with approvals and sandboxing disabled. It uses
+Savant 1.4 with a 4M-token context window and calls the SubQ Responses API
+directly. Create a [SubQ key](https://console.subq.ai/) and export it as
+`SUBQ_API_KEY` in your shell or in `private/subq.env` (mode `600`). The
+launcher loads the key and provider settings for that invocation. It
+defaults to low reasoning effort and disables Codex's built-in web search.
 
-The launcher uses Savant 1.4 for both the main and background model slots,
-with the Gateway's 1M-token Claude Code model ID. Snap serves SubQ's Decisions
-API. SubQ's free offer runs through December 13, 2026. Check the current
-[Gateway price](https://vercel.com/ai-gateway/models/subquadratic/subq-savant-1.4)
-before running it later.
+SubQ's free offer runs through December 13, 2026. Check the current
+[SubQ price](https://docs.subq.ai/using-the-api/models/) before running it later.
 
 ## Adding helpers for other models (the pattern)
 

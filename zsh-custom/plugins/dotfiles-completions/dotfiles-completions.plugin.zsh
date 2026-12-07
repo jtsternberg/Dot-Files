@@ -522,15 +522,6 @@ _codex_alt() {
 	_normal
 }
 
-_yolo_savant() {
-	local -a words=(claude "${words[@]:1}")
-	if (( ${+_comps[claude]} )); then
-		_normal
-	else
-		_gnu_generic
-	fi
-}
-
 compdef _graveyard graveyard
 compdef _cmux_bak_lazy cmux-bak
 compdef _linux_catchup_lazy linux-catchup
@@ -546,9 +537,8 @@ compdef _from_qr_lazy from-qr
 compdef _herdr_lazy herdr
 compdef _claudeping_install_lazy claudeping-install
 compdef _op_lazy op
-compdef codex-personal=codex codex-work=codex
+compdef codex-personal=codex codex-work=codex yolo-savant=codex
 compdef _codex_alt codex-alt
-compdef _yolo_savant yolo-savant
 compdef _setup_obsidian_vault setup-obsidian-vault
 compdef _obsidian_vault_chat obsidian-vault-chat
 compdef _init_obsidian_vault init-obsidian-vault

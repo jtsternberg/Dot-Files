@@ -1,0 +1,27 @@
+{
+  "models": [
+    {
+      "slug": "subq-savant-1.4",
+      "display_name": "SubQ Savant 1.4",
+      "description": "Subquadratic's long-context reasoning model",
+      "default_reasoning_level": "low",
+      "supported_reasoning_levels": [
+        {"effort": "low", "description": "Fastest"},
+        {"effort": "high", "description": "Deeper"},
+        {"effort": "max", "description": "Deepest"}
+      ],
+      "shell_type": "unified_exec",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 1,
+      "base_instructions": "You are a coding assistant. Work with the user in their workspace to carry out their request. Inspect relevant files and verify changes before reporting the result.",
+      "supports_reasoning_summary_parameter": false,
+      "support_verbosity": false,
+      "truncation_policy": {"mode": "tokens", "limit": 10000},
+      "experimental_supported_tools": [],
+      "context_window": 4000000,
+      "max_context_window": 4000000,
+      "input_modalities": ["text", "image"]
+    }
+  ]
+}
