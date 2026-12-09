@@ -19,6 +19,10 @@ This is a personal dotfiles repository that provides shell configuration, CLI ut
 - `agent-skills/` - Agent skills and slash commands, installed into `~/.claude/` by `symdotfiles`
 - `claude/` - Claude Code hooks and configuration
 
+## Machines
+
+The inventory of JT's machines (hardware, roles, SSH aliases) is in `private/machines.md`, which is gitignored. Read it before you send background or long-running agent work, or CI, to a remote box, and update it when a machine's role, alias or specs change. Keep hostnames and machine roles out of tracked files: this repo is public.
+
 ## CLI Script Development
 
 **For any work on a PHP CLI command, first read and follow
