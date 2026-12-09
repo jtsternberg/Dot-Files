@@ -289,6 +289,27 @@ _from_qr_lazy() {
 	_from_qr "$@"
 }
 
+_speak_lazy() {
+	local generated
+
+	generated="$(command speak completion zsh 2>/dev/null)" || {
+		_message 'unable to generate speak completion'
+		return 1
+	}
+
+	eval "$generated" || {
+		_message 'unable to load speak completion'
+		return 1
+	}
+
+	if (( ! $+functions[_speak] )); then
+		_message 'speak completion did not define _speak'
+		return 1
+	fi
+
+	_speak "$@"
+}
+
 _to_text_lazy() {
 	local generated
 
@@ -554,6 +575,7 @@ compdef _auto_commit_ollama_lazy auto-commit-ollama
 compdef _local_llm_summarize_lazy local-llm-summarize
 compdef _local_review_lazy local-review
 compdef _to_text_lazy to-text
+compdef _speak_lazy speak
 compdef _from_qr_lazy from-qr
 compdef _herdr_lazy herdr
 compdef _claudeping_install_lazy claudeping-install

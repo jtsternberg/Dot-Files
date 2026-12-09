@@ -1,0 +1,27 @@
+#!/usr/bin/env php
+<?php
+namespace JT;
+# =============================================================================
+# Speak text aloud with the local Ollama Phonon TTS model, like macOS `say`.
+# By Justin Sternberg <me@jtsternberg.com>
+#
+# Version 0.1.0
+#
+# Thin wrapper over the text-to-speech Claude Code plugin's phonon.py (found
+# through ~/.claude/plugins/installed_plugins.json, or SPEAK_PHONON_SCRIPT).
+# Quiet on success like `say`; --json prints phonon's receipt.
+#
+# Usage:
+# speak <text...> [--voice=<voice>] [--speed=<rate>] [--out=<file>] [--play]
+# echo <text> | speak
+# speak --file=<path>
+# speak voices [--gender=<g>] [--locale=<l>] [--all] [--json]
+# speak doctor
+# speak completion zsh
+# =============================================================================
+
+use JT\CLI\Command\Dispatcher;
+
+$cli = require_once dirname( __DIR__ ) . '/src/bootstrap.php';
+
+exit( ( new Dispatcher( $cli, new SpeakCommand( $cli ) ) )->run() );
