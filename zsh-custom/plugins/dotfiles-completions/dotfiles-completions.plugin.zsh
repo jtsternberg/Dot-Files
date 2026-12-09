@@ -511,6 +511,27 @@ _claudeping_install_lazy() {
 	_claudeping_install "$@"
 }
 
+_codex_lazy() {
+	local generated
+
+	generated="$(command codex completion zsh 2>/dev/null)" || {
+		_message 'unable to generate codex completion'
+		return 1
+	}
+
+	eval "$generated" || {
+		_message 'unable to load codex completion'
+		return 1
+	}
+
+	if (( ! $+functions[_codex] )); then
+		_message 'codex completion did not define _codex'
+		return 1
+	fi
+
+	_codex "$@"
+}
+
 _codex_alt() {
 	if (( CURRENT == 2 )); then
 		_values 'Codex account' 1 2 3 4 5
@@ -537,6 +558,9 @@ compdef _from_qr_lazy from-qr
 compdef _herdr_lazy herdr
 compdef _claudeping_install_lazy claudeping-install
 compdef _op_lazy op
+# Homebrew ships _codex; an npm install (the Linux boxes) has none, and the
+# aliases below fail with "unknown command or service: codex" without one.
+(( $+functions[_codex] )) || compdef _codex_lazy codex
 compdef codex-personal=codex codex-work=codex yolo-savant=codex
 compdef _codex_alt codex-alt
 compdef _setup_obsidian_vault setup-obsidian-vault
