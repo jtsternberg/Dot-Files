@@ -70,7 +70,8 @@ fzf browser (list + note preview), and off a terminal it prints every note in fu
 `show <model> --removed` reads the graveyard entry of a model that was re-installed.
 
 `ollama-why` still works as a shim for `aimodels why --engine=ollama`. Ollama models
-take their bare tag (`qwen3.5:9b`) or `ollama:qwen3.5:9b`.
+take their bare tag (`qwen3.5:9b`) or `ollama:qwen3.5:9b`. An untagged name is its
+`:latest` tag, as in Ollama itself: `phonon` and `phonon:latest` are one note.
 
 This is a persistent, machine-specific record of what past sessions found: tok/s numbers,
 what each model was used for, and a **graveyard** of models tried and removed. It is how

@@ -53,15 +53,31 @@ final class ModelNotes {
 	 */
 	public static function resolveKey( string $input, array $knownIds = [] ): string {
 		if ( in_array( $input, $knownIds, true ) ) {
-			return $input;
+			return self::canonicalKey( $input );
 		}
 
 		$prefix = strstr( $input, ':', true );
 		if ( 'ollama' === $prefix || in_array( $prefix, self::MACWHISPER_PREFIXES, true ) ) {
-			return $input;
+			return self::canonicalKey( $input );
 		}
 
-		return 'ollama:' . $input;
+		return self::canonicalKey( 'ollama:' . $input );
+	}
+
+	/**
+	 * The one spelling of a key that every lookup and match compares. Ollama lists
+	 * an untagged pull as `<name>:latest`, so a bare `ollama:<name>` is that model.
+	 * Only the last path segment can carry the tag: in `localhost:5000/foo` the
+	 * colon belongs to the registry.
+	 */
+	public static function canonicalKey( string $key ): string {
+		if ( ! str_starts_with( $key, 'ollama:' ) ) {
+			return $key;
+		}
+
+		$segments = explode( '/', substr( $key, 7 ) );
+
+		return str_contains( (string) end( $segments ), ':' ) ? $key : $key . ':latest';
 	}
 
 	public static function engineOf( string $key ): string {
@@ -92,12 +108,12 @@ final class ModelNotes {
 
 	/** @return array<string, mixed>|null */
 	public function note( string $key ): ?array {
-		return $this->data()['models'][ $key ] ?? null;
+		return $this->data()['models'][ self::canonicalKey( $key ) ] ?? null;
 	}
 
 	/** @return array<string, mixed>|null */
 	public function buried( string $key ): ?array {
-		return $this->data()['graveyard'][ $key ] ?? null;
+		return $this->data()['graveyard'][ self::canonicalKey( $key ) ] ?? null;
 	}
 
 	/**
@@ -107,6 +123,7 @@ final class ModelNotes {
 	 * @return array<string, mixed> the saved note
 	 */
 	public function set( string $key, array $fields ): array {
+		$key  = self::canonicalKey( $key );
 		$data = $this->data();
 		$note = array_merge( $data['models'][ $key ] ?? [], $fields );
 
@@ -158,6 +175,7 @@ final class ModelNotes {
 	 * @return bool whether a note existed
 	 */
 	public function remove( string $key, bool $archive = false, ?string $tested = null, ?string $date = null, bool $replaceTested = false ): bool {
+		$key  = self::canonicalKey( $key );
 		$data = $this->data();
 		$had  = isset( $data['models'][ $key ] );
 
@@ -181,6 +199,7 @@ final class ModelNotes {
 	}
 
 	public function forget( string $key ): bool {
+		$key = self::canonicalKey( $key );
 		if ( ! isset( $this->data()['graveyard'][ $key ] ) ) {
 			return false;
 		}
@@ -230,7 +249,7 @@ final class ModelNotes {
 
 		foreach ( $status['engines'] as $name => $state ) {
 			foreach ( $state['models'] as $model ) {
-				$rows[ $model['id'] ] = $model;
+				$rows[ self::canonicalKey( $model['id'] ) ] = [ 'id' => self::canonicalKey( $model['id'] ) ] + $model;
 			}
 		}
 
@@ -317,8 +336,8 @@ final class ModelNotes {
 
 		if ( self::VERSION === ( $raw['version'] ?? null ) ) {
 			return [
-				'models'    => is_array( $raw['models'] ?? null ) ? $raw['models'] : [],
-				'graveyard' => is_array( $raw['graveyard'] ?? null ) ? $raw['graveyard'] : [],
+				'models'    => self::canonicalizeSection( is_array( $raw['models'] ?? null ) ? $raw['models'] : [] ),
+				'graveyard' => self::canonicalizeSection( is_array( $raw['graveyard'] ?? null ) ? $raw['graveyard'] : [] ),
 			];
 		}
 
@@ -352,6 +371,28 @@ final class ModelNotes {
 
 			$key         = str_starts_with( (string) $key, 'ollama:' ) ? (string) $key : 'ollama:' . $key;
 			$out[ $key ] = array_merge( $out[ $key ] ?? [], $entry );
+		}
+
+		return self::canonicalizeSection( $out );
+	}
+
+	/**
+	 * Rekey to canonical keys in memory; the next save writes them. When a bare key
+	 * and its `:latest` both exist they merge, the explicitly tagged entry winning.
+	 *
+	 * @param array<string, mixed> $section
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function canonicalizeSection( array $section ): array {
+		$out = [];
+		foreach ( $section as $key => $entry ) {
+			$key       = (string) $key;
+			$canonical = self::canonicalKey( $key );
+			$entry     = is_array( $entry ) ? $entry : [];
+
+			$out[ $canonical ] = $canonical === $key
+				? array_merge( $out[ $canonical ] ?? [], $entry )
+				: array_merge( $entry, $out[ $canonical ] ?? [] );
 		}
 
 		return $out;

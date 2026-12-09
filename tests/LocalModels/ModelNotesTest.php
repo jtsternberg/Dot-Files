@@ -125,7 +125,8 @@ final class ModelNotesTest extends TestCase {
 	public static function keys(): array {
 		return [
 			'bare legacy name is ollama'  => [ 'qwen3.5:9b', 'ollama:qwen3.5:9b' ],
-			'untagged bare name'          => [ 'llama3.1', 'ollama:llama3.1' ],
+			'untagged bare name'          => [ 'llama3.1', 'ollama:llama3.1:latest' ],
+			'untagged explicit ollama'    => [ 'ollama:llama3.1', 'ollama:llama3.1:latest' ],
 			'explicit ollama'             => [ 'ollama:qwen3.5:9b', 'ollama:qwen3.5:9b' ],
 			'whisperkit mw id'            => [ 'whisperkit:openai_whisper-small', 'whisperkit:openai_whisper-small' ],
 			'qwen3-asr mw id'             => [ 'qwen3-asr:qwen3-asr-1.7b', 'qwen3-asr:qwen3-asr-1.7b' ],
@@ -230,5 +231,82 @@ final class ModelNotesTest extends TestCase {
 		);
 		$this->assertSame( [], ModelNotes::testedEntries( null ) );
 		$this->assertSame( [], ModelNotes::testedEntries( '  ' ) );
+	}
+
+	#[DataProvider( 'canonicalKeys' )]
+	public function testCanonicalKey( string $key, string $expected ): void {
+		$this->assertSame( $expected, ModelNotes::canonicalKey( $key ) );
+	}
+
+	/** Ollama names an untagged model `<name>:latest`; nothing else gets a tag. */
+	public static function canonicalKeys(): array {
+		return [
+			'bare ollama name'             => [ 'ollama:foo', 'ollama:foo:latest' ],
+			'already latest'               => [ 'ollama:foo:latest', 'ollama:foo:latest' ],
+			'explicit tag kept'            => [ 'ollama:foo:7b', 'ollama:foo:7b' ],
+			'namespaced untagged'          => [ 'ollama:hf.co/user/model', 'ollama:hf.co/user/model:latest' ],
+			'namespaced tagged'            => [ 'ollama:hf.co/user/model:Q4', 'ollama:hf.co/user/model:Q4' ],
+			'registry port is not a tag'   => [ 'ollama:localhost:5000/foo', 'ollama:localhost:5000/foo:latest' ],
+			'macwhisper id untouched'      => [ 'whisperkit:openai_whisper-small', 'whisperkit:openai_whisper-small' ],
+			'macwhisper bundle untouched'  => [ 'macwhisper:speakerkit', 'macwhisper:speakerkit' ],
+		];
+	}
+
+	private function writeV2( array $models, array $graveyard = [] ): void {
+		file_put_contents( $this->file, json_encode( [ 'version' => ModelNotes::VERSION, 'models' => (object) $models, 'graveyard' => (object) $graveyard ] ) );
+	}
+
+	private function installed( string ...$ids ): array {
+		$models = [];
+		foreach ( $ids as $id ) {
+			$models[] = [
+				'id' => $id, 'engine' => 'ollama', 'name' => ModelNotes::engineName( $id ), 'framework' => null, 'kind' => null,
+				'path' => null, 'sizeMb' => null, 'local' => true, 'external' => false, 'available' => true,
+			];
+		}
+
+		return [ 'mounted' => true, 'engines' => [ 'ollama' => [ 'models' => $models ] ] ];
+	}
+
+	public function testABareOllamaNoteMatchesItsLatestTag(): void {
+		$this->writeV2( [ 'ollama:foo' => [ 'when' => 'Bare' ] ], [ 'ollama:old' => [ 'removed_at' => '2026-01-01' ] ] );
+		$notes = new ModelNotes( $this->file );
+
+		$this->assertSame( 'Bare', $notes->note( 'ollama:foo:latest' )['when'] ?? null );
+		$this->assertSame( 'Bare', $notes->note( 'ollama:foo' )['when'] ?? null );
+		$this->assertNull( $notes->note( 'ollama:foo:7b' ), 'an explicit non-latest tag is a different model' );
+		$this->assertNotNull( $notes->buried( 'ollama:old:latest' ) );
+
+		$rows = array_column( $notes->inventory( $this->installed( 'ollama:foo:latest' ) )['models'], null, 'id' );
+		$this->assertSame( [ 'ollama:foo:latest' ], array_keys( $rows ), 'one model, not a note row plus a model row' );
+		$this->assertSame( 'available', $rows['ollama:foo:latest']['state'] );
+		$this->assertSame( 'Bare', $rows['ollama:foo:latest']['note']['when'] );
+	}
+
+	public function testALatestNoteIsFoundByTheBareName(): void {
+		$this->writeV2( [ 'ollama:foo:latest' => [ 'when' => 'Tagged', 'location' => 'local' ] ] );
+		$notes = new ModelNotes( $this->file );
+
+		$this->assertSame( 'Tagged', $notes->note( 'ollama:foo' )['when'] ?? null );
+		$this->assertTrue( $notes->promoteLocalToBoth( 'ollama:foo' ) );
+		$this->assertTrue( $notes->remove( 'ollama:foo', true, null, '2026-12-09' ) );
+		$this->assertTrue( $notes->forget( 'ollama:foo' ) );
+		$this->assertSame( [ 'models' => [], 'graveyard' => [] ], ( new ModelNotes( $this->file ) )->data() );
+	}
+
+	public function testABareNoteDoesNotClaimAnExplicitTag(): void {
+		$this->writeV2( [ 'ollama:bar' => [ 'when' => 'Bare' ] ] );
+
+		$rows = array_column( ( new ModelNotes( $this->file ) )->inventory( $this->installed( 'ollama:bar:7b' ) )['models'], null, 'id' );
+
+		$this->assertNull( $rows['ollama:bar:7b']['note'] );
+		$this->assertSame( 'orphaned', $rows['ollama:bar:latest']['state'] );
+	}
+
+	public function testSettingABareNameWritesTheLatestKey(): void {
+		$notes = new ModelNotes( $this->file );
+		$notes->set( 'ollama:foo', [ 'when' => 'x' ] );
+
+		$this->assertSame( [ 'ollama:foo:latest' ], array_keys( ( new ModelNotes( $this->file ) )->data()['models'] ) );
 	}
 }

@@ -646,4 +646,34 @@ final class AiModelsWhyTest extends TestCase {
 		$this->assertStringContainsString( 'No local models or notes', $out );
 		$this->assertFileDoesNotExist( $this->graveyardRoot . '/fzf-ran' );
 	}
+
+	/** Ollama lists an untagged pull as `<name>:latest`; a bare-keyed note is that model. */
+	public function testABareOllamaNoteIsTheLatestModelInEveryVerb(): void {
+		$this->seedMounted();
+		$this->ollamaModel( $this->ollamaExternal(), 'phonon', 'latest' );
+		file_put_contents( $this->notesFile(), json_encode( [
+			'version'   => ModelNotes::VERSION,
+			'models'    => [ 'ollama:phonon' => [ 'when' => 'Speech' ] ],
+			'graveyard' => (object) [],
+		] ) );
+
+		$rows = $this->rows( $this->json( [ 'aimodels', 'why', '--json' ] ) );
+		$this->assertArrayNotHasKey( 'ollama:phonon', $rows );
+		$this->assertSame( 'available', $rows['ollama:phonon:latest']['state'] );
+		$this->assertSame( 'Speech', $rows['ollama:phonon:latest']['note']['when'] );
+
+		[ $code, $out ] = $this->dispatch( [ 'aimodels', 'why', 'show', 'phonon' ] );
+		$this->assertSame( 0, $code, $out );
+		$this->assertStringContainsString( 'Speech', $out );
+
+		[ $code, $out ] = $this->dispatch( [ 'aimodels', 'why', 'set', 'phonon:latest', '--speed=fast' ] );
+		$this->assertSame( 0, $code, $out );
+		$saved = json_decode( (string) file_get_contents( $this->notesFile() ), true )['models'];
+		$this->assertSame( [ 'ollama:phonon:latest' ], array_keys( $saved ) );
+		$this->assertSame( [ 'when' => 'Speech', 'speed' => 'fast', 'location' => 'external' ], $saved['ollama:phonon:latest'] );
+
+		[ $code, $out ] = $this->dispatch( [ 'aimodels', 'why', 'rm', 'phonon' ] );
+		$this->assertSame( 0, $code, $out );
+		$this->assertSame( [], json_decode( (string) file_get_contents( $this->notesFile() ), true )['models'] );
+	}
 }
