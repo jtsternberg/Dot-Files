@@ -12,14 +12,16 @@
 #   as of mempalace 3.10.0, which added a third trigger to it (impossible
 #   header.bin counts, #2146) -- upstream
 #   https://github.com/MemPalace/mempalace/issues/2510 (open). Its sibling
-#   quarantine_invalid_hnsw_metadata was fixed in 3.9.0 and tracked in #1710
-#   (closed 2026-09-15). This watchdog guards against a repeat until the
-#   stale-HNSW path is fixed too, then removes itself (see SELF-RETIREMENT).
+#   quarantine_invalid_hnsw_metadata (#1710, closed 2026-09-15) is NOT safe
+#   either: on 2026-11-23, under 3.12.0, it renamed the segment to *.corrupt-*
+#   over a torn index_metadata.pickle and ~641k vectors went unsearchable until
+#   a 2026-12-10 `repair --mode from-sqlite`. This watchdog guards against a
+#   repeat until both paths are fixed, then removes itself (see SELF-RETIREMENT).
 #
 # WHAT IT WATCHES (each check independent; one failure never stops the rest;
 # read-only toward the palace except outward rsync copies):
 #   1. drawers sqlite/HNSW divergence            (MemPalace/mempalace#1710)
-#   2. quarantine event: *.drift-* dirs, or new hook.log quarantine lines
+#   2. quarantine event: *.drift-* / *.corrupt-* dirs, or new hook.log quarantine lines
 #   3. the filtered-search fallback missing from the installed build (#2373 --
 #      hand-applied through 3.9.0, upstream since 3.10.0)
 #   4. a stale palace backup to the Secondary volume
@@ -270,7 +272,10 @@ PYEOF
 
 # ===========================================================================
 # CHECK 2 -- quarantine events
-# (a) any *.drift-* dir under the palace root  (b) new hook.log quarantine lines
+# (a) any quarantined segment dir under the palace root  (b) new hook.log quarantine lines
+# quarantine_stale_hnsw renames a segment to *.drift-*, quarantine_invalid_hnsw_metadata to
+# *.corrupt-*. A palace.pre-rebuild-* archive from `repair --archive-existing` is already a
+# preserved copy, so segments inside one are not re-alerted every morning.
 # ===========================================================================
 check_drift_dirs() {
     local found=0 d base
@@ -279,7 +284,7 @@ check_drift_dirs() {
         found=1
         base="$(basename "$d")"
         notify "QUARANTINE EVENT: HNSW segment quarantined -- found $d . Drawers may be unsearchable. DO NOT let the WAL purge."
-        log "[2a] drift dir: $d"
+        log "[2a] quarantined segment dir: $d"
         if volume_mounted "$SECONDARY"; then
             if mkdir -p "$PRESERVE_ROOT/$base" 2>/dev/null &&
                rsync -a "$d/" "$PRESERVE_ROOT/$base/" >>"$LOG" 2>&1; then
@@ -290,12 +295,13 @@ check_drift_dirs() {
         else
             notify "QUARANTINE: $SECONDARY not mounted -- cannot preserve $base. Mount it and preserve by hand; original left in place."
         fi
-    done < <(find "$MP_ROOT" -maxdepth 8 -name '*.drift-*' -type d -print 2>/dev/null)
-    (( found == 0 )) && log "[2a] drift dirs: none under $MP_ROOT"
+    done < <(find "$MP_ROOT" -maxdepth 8 -name '*.pre-rebuild-*' -prune -o \
+        -type d \( -name '*.drift-*' -o -name '*.corrupt-*' \) -print 2>/dev/null)
+    (( found == 0 )) && log "[2a] quarantined segment dirs: none under $MP_ROOT"
 }
 
 check_hook_log() {
-    local marker='Quarantined corrupt HNSW segment'
+    local marker='Quarantined (corrupt HNSW segment|invalid HNSW metadata)'
     if [[ ! -f "$HOOK_LOG" ]]; then
         log "[2b] hook.log: $HOOK_LOG not present -- nothing to scan"
         return
@@ -309,7 +315,7 @@ check_hook_log() {
         # First ever run: baseline at current size. Historical events are noted
         # but not alerted -- an alert on day one is noise about known history.
         local historical
-        historical="$(grep -c "$marker" "$HOOK_LOG" 2>/dev/null)" || historical=0
+        historical="$(grep -Ec "$marker" "$HOOK_LOG" 2>/dev/null)" || historical=0
         printf '%s\n' "$size" >"$OFFSET_FILE"
         log "[2b] hook.log: first run, baselined offset=$size (${historical} historical quarantine line(s) noted, not alerted)"
         return
@@ -327,10 +333,10 @@ check_hook_log() {
 
     local newbytes="$STATE_DIR/hook.new"
     if tail -c "+$((offset + 1))" "$HOOK_LOG" >"$newbytes" 2>/dev/null; then
-        hits="$(grep -c "$marker" "$newbytes" 2>/dev/null)" || hits=0
+        hits="$(grep -Ec "$marker" "$newbytes" 2>/dev/null)" || hits=0
         if (( hits > 0 )); then
-            notify "QUARANTINE EVENT: ${hits} new 'Quarantined corrupt HNSW segment' line(s) in hook.log -- palace index may be destroyed (#1710)"
-            grep "$marker" "$newbytes" >>"$LOG" 2>&1
+            notify "QUARANTINE EVENT: ${hits} new HNSW quarantine line(s) in hook.log -- palace index may be destroyed (#1710)"
+            grep -E "$marker" "$newbytes" >>"$LOG" 2>&1
         fi
         log "[2b] hook.log: scanned $((size - offset)) new byte(s), $hits quarantine line(s); offset -> $size"
     else
