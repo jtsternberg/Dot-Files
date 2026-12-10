@@ -15,3 +15,6 @@ alias open='xdg-open'
 # Open new terminal tab (gnome-terminal)
 alias newtab='gnome-terminal &'
 alias nt='gnome-terminal &'
+
+# linux-catchup updates Oh My Zsh (godo key `omz`), so skip its own prompt.
+zstyle ':omz:update' mode disabled
