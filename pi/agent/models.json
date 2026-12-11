@@ -52,6 +52,13 @@
             "text"
           ],
           "reasoning": true
+        },
+        {
+          "contextWindow": 32768,
+          "id": "qwen2.5-coder:1.5b",
+          "input": [
+            "text"
+          ]
         }
       ]
     }
