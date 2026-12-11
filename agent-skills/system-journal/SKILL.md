@@ -3,21 +3,17 @@ name: system-journal
 description: |
   Machine-specific journal of past infrastructure and config incidents on THIS
   machine: NAS/QNAP, SSH, network, DNS, tailnet/VPN, auth, firmware, mounts,
-  shares, printers, disk space/storage, and service managers (launchd/systemd).
-  READ IT FIRST when
-  something infrastructural is broken, and RECORD an entry after resolving one.
-  Triggers on symptoms as first stated, including "can't ssh", "Permission
-  denied (publickey)", "too many authentication failures", "git push to the NAS
-  fails", "can't mount", "can't reach the NAS", "share isn't showing up",
-  "disk is full", "where did my free space go", "System Data is huge", an app
-  failing with "I/O error" or "No space left on device",
-  DNS/tailnet weirdness, or auth failing for no reason, especially with temporal
-  tells such as "this worked yesterday", "broke after a reboot", "stopped
-  working after an update", or "it just suddenly stopped". Also fires when a
-  hard-won infra fix, a standing fact about this machine's setup, or a deliberate
-  config change is worth recording. NOT for live performance alerts such as
-  CPU, memory, battery, kernel, or tmp issues; use `/system-watchdog` when the
-  current harness provides it, otherwise diagnose directly.
+  shares, printers, disk space, launchd/systemd. READ IT FIRST when something
+  infrastructural breaks; RECORD an entry after resolving one. Triggers on
+  symptoms as first stated: "can't ssh", "Permission denied (publickey)", "too
+  many authentication failures", NAS git push fails, "can't mount", "can't reach
+  the NAS", share missing, "disk is full", "where did my free space go", "System
+  Data is huge", "I/O error", "No space left on device", DNS/tailnet weirdness,
+  auth failing for no reason, especially with tells like "worked yesterday",
+  "broke after a reboot/update", "suddenly stopped". Also fires when a hard-won
+  infra fix, a standing machine fact, or a deliberate config change is worth
+  recording. NOT for live CPU/memory/battery/kernel/tmp alerts; use
+  `/system-watchdog` when available, otherwise diagnose directly.
 allowed-tools: [Bash, Read, Write, Edit, ScheduleWakeup]
 ---
 
