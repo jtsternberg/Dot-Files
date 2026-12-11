@@ -57,7 +57,13 @@ if ($helpyHelperton->batSignal) {
 	exit(0);
 }
 
-const PI_DEFAULT_SETTINGS = '~/.pi/settings.json';
+// Pi reads user settings from <agent-dir>/settings.json, where agent-dir is
+// ~/.pi/agent unless PI_CODING_AGENT_DIR moved it (dist/config.js getSettingsPath).
+// ~/.pi/settings.json is never read by pi.
+function pi_default_settings(): string {
+	$dir = getenv('PI_CODING_AGENT_DIR');
+	return ($dir !== false && $dir !== '' ? $dir : '~/.pi/agent') . '/settings.json';
+}
 const PI_PROJECT_SETTINGS = '.pi/settings.json';
 
 $arg = $cli->getArg(1);
@@ -395,7 +401,7 @@ function add_skill_to_settings($cli, string $resolvedDir): void {
 
 	$settingsFile = $cli->hasFlag('project')
 		? rtrim(getcwd(), '/') . '/' . PI_PROJECT_SETTINGS
-		: expand_home(PI_DEFAULT_SETTINGS);
+		: expand_home(pi_default_settings());
 
 	$existing = load_settings($settingsFile);
 	if (!isset($existing['skills']) || !is_array($existing['skills'])) {

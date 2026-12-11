@@ -12,11 +12,11 @@ Pi natively reads Claude-format skills by reference — you just add the skill's
 Two-step pattern (run `pi-skill-sync --help` if usage looks off):
 
 1. **Discover**: `pi-skill-sync <search-term>` — fuzzy/substring search across `~/.claude/skills`, `~/.claude/plugins/**/skills`, and `~/.codex/skills`. Prints matches with their absolute paths; exits without writing.
-2. **Register**: `pi-skill-sync <absolute-path>` — copy a path from step 1 and re-run. Shows a preview, prompts, writes to `~/.pi/settings.json`.
+2. **Register**: `pi-skill-sync <absolute-path>` — copy a path from step 1 and re-run. Shows a preview, prompts, writes to `~/.pi/agent/settings.json` — pi's real user settings path (`<agent-dir>/settings.json`, honoring `PI_CODING_AGENT_DIR`); `~/.pi/settings.json` is never read by pi.
 
 ## Key flags
 
-- `--project` — write `./.pi/settings.json` instead of `~/.pi/settings.json`.
+- `--project` — write `./.pi/settings.json` (project-level, a real pi path) instead of the user-level `<agent-dir>/settings.json`.
 - `--parent` — register the parent `skills/` dir (pulls in siblings) instead of a single skill dir.
 - `--desc` — also match against SKILL.md descriptions during search.
 - `--dry-run` — preview the proposed JSON; don't write.
