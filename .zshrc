@@ -93,6 +93,8 @@ alias luna-deepseek='npx @lunaroute/cli@0.14.8 run claude --model deepseek-4.1-f
 alias luna-glm='npx @lunaroute/cli@0.14.8 run claude --model glm-5.3'
 alias pi-deepseek='pi --model lunaroute/deepseek-4.1-flash'
 alias pi-glm='pi --model lunaroute/glm-5.3'
+# Chat only: with tools enabled, this model prints fake tool calls as text.
+alias pi-qwen-chat='pi --provider ollama --model qwen2.5-coder:1.5b -nt -ns -ne -nc'
 # Experimental; bypass mode lets long code run in the background. Resume these
 # sessions with `codemode --continue/--resume` — `yc`/`yr` can't reopen them.
 alias codemode='CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude --dangerously-skip-permissions'
