@@ -91,6 +91,8 @@ alias opus48='claude --dangerously-skip-permissions --model "claude-opus-4-8[1m]
 alias fablemode='claude --dangerously-skip-permissions --model "claude-opus" "/fable:fable-mode"'
 alias luna-deepseek='npx @lunaroute/cli@0.14.8 run claude --model deepseek-4.1-flash'
 alias luna-glm='npx @lunaroute/cli@0.14.8 run claude --model glm-5.3'
+alias pi-deepseek='pi --model lunaroute/deepseek-4.1-flash'
+alias pi-glm='pi --model lunaroute/glm-5.3'
 # Experimental; bypass mode lets long code run in the background. Resume these
 # sessions with `codemode --continue/--resume` — `yc`/`yr` can't reopen them.
 alias codemode='CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude --dangerously-skip-permissions'
@@ -372,3 +374,6 @@ export PATH="$HOME/.kimi-code/bin:$PATH"
 
 # See .zprofile; non-login shells skip it, so unexport here too.
 typeset +x FPATH
+
+# Pi
+export PATH="$HOME/.local/bin:$PATH"
