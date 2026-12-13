@@ -47,6 +47,24 @@
         },
         {
           "contextWindow": 262144,
+          "id": "qwen4:35b-a3b-q4_K_M",
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning": true
+        },
+        {
+          "contextWindow": 262144,
+          "id": "qwen4:35b-a3b-nvfp4",
+          "input": [
+            "text",
+            "image"
+          ],
+          "reasoning": true
+        },
+        {
+          "contextWindow": 262144,
           "id": "flint:40b",
           "input": [
             "text"
