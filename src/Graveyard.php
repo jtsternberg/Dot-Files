@@ -5695,11 +5695,16 @@ class Graveyard {
 	public function recentTurnNeedles(string $sessionId, string $cwd, int $count = 6): array {
 		$jsonl = $this->artifacts->jsonlPathFor($sessionId, $cwd);
 		if (!is_file($jsonl)) { return []; }
-		$entries = [];
-		foreach (file($jsonl) as $line) { $e = json_decode($line, true); if ($e) { $entries[] = $e; } }
-		$turns = $this->genuineTurns($entries);
-		$tail  = array_slice($turns, -$count);
-		return array_map(fn($t) => $t['text'], $tail);
+		$tail = [];
+		foreach (new \SplFileObject($jsonl) as $line) {
+			$entry = json_decode($line, true);
+			if (!is_array($entry)) { continue; }
+			foreach ($this->genuineTurns([$entry]) as $turn) {
+				$tail[] = $turn['text'];
+				if ($count > 0 && count($tail) > $count) { array_shift($tail); }
+			}
+		}
+		return array_slice($tail, -$count);
 	}
 
 	/**
