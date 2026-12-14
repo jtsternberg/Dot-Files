@@ -56,9 +56,8 @@ final class SessionTransportContractTest extends TestCase
 	private function herdrTransport(): HerdrTransport
 	{
 		$fixture = dirname(__DIR__) . '/fixtures/herdr/snapshot-two-claude-one-codex.json';
-		$stub    = $this->graveyardRoot . '/herdr-stub';
-		file_put_contents($stub, "#!/bin/sh\ncase \"$1 $2\" in\n  \"api snapshot\") cat " . escapeshellarg($fixture) . " ;;\n  *) exit 1 ;;\nesac\n");
-		chmod($stub, 0755);
+		$stub    = self::sharedStub('herdr-contract-stub',
+			"#!/bin/sh\ncase \"$1 $2\" in\n  \"api snapshot\") cat " . escapeshellarg($fixture) . " ;;\n  *) exit 1 ;;\nesac\n");
 		putenv('HERDR_BIN=' . $stub);
 
 		return new HerdrTransport($this->cli, new Herdr($this->cli));

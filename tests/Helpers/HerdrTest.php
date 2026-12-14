@@ -30,6 +30,7 @@ final class HerdrTest extends TestCase
 	protected function tearDown(): void
 	{
 		putenv('HERDR_BIN');
+		putenv('HERDR_STUB_LOG');
 		parent::tearDown();
 	}
 
@@ -37,18 +38,20 @@ final class HerdrTest extends TestCase
 	 * Install a stub at HERDR_BIN. $body is shell run after the argv is logged;
 	 * $exit is the stub's exit code and $stderr what it writes to fd 2, so a test
 	 * can drive herdr's real failure shape (error JSON on stderr, exit 1).
+	 *
+	 * The script names no per-test path — it logs to HERDR_STUB_LOG — so identical
+	 * bodies hit sharedStub()'s cache instead of paying macOS's ~58ms first-exec
+	 * assessment on a fresh executable every call.
 	 */
 	private function stubHerdr(string $body, int $exit = 0, string $stderr = ''): void
 	{
-		$bin = $this->graveyardRoot . '/herdr-stub-' . bin2hex(random_bytes(4));
+		putenv('HERDR_STUB_LOG=' . $this->argvLog);
 		$script = "#!/bin/sh\n"
-			. 'printf "%s\n" "$*" >> ' . escapeshellarg($this->argvLog) . "\n"
+			. 'printf "%s\n" "$*" >> "$HERDR_STUB_LOG"' . "\n"
 			. ($stderr !== '' ? 'printf "%s" ' . escapeshellarg($stderr) . " >&2\n" : '')
 			. $body . "\n"
 			. "exit {$exit}\n";
-		file_put_contents($bin, $script);
-		chmod($bin, 0755);
-		putenv('HERDR_BIN=' . $bin);
+		putenv('HERDR_BIN=' . self::sharedStub('herdr-stub', $script));
 	}
 
 	/** The argv line of the stub's Nth (0-based) invocation. */

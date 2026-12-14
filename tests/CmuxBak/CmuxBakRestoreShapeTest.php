@@ -238,6 +238,48 @@ final class CmuxBakRestoreShapeTest extends TestCase {
 			],
 			$cmux->sent
 		);
+
+		// The settle between the cd and the resume is real in production and must not
+		// be a real sleep in tests: it runs on the injected clock, one wait per cd.
+		$this->assertSame( [ 300000 ], $this->sleeps, 'the cd settle must go through the injected sleeper' );
+	}
+
+	/**
+	 * The stale-cwd path returns BEFORE the settle, so it must record no wait at all —
+	 * a restore that sleeps for a cd it never sent is 0.3s of every surface wasted.
+	 */
+	public function testSkippedCdRecordsNoWait(): void {
+		$cmux = $this->cmuxWithLiveWorkspaces( [
+			[
+				'title' => 'dotfiles',
+				'ref'   => 'workspace:1',
+				'panes' => [
+					[ 'ref' => 'pane:1', 'surfaces' => [ [ 'title' => 'Agent', 'ref' => 'surface:1', 'type' => 'terminal' ] ] ],
+				],
+			],
+		] );
+		$bak = $this->bak( $this->backup( [
+			[
+				'title' => 'dotfiles',
+				'panes' => [
+					[
+						'surfaces' => [ [
+							'title'            => 'Agent',
+							'type'             => 'terminal',
+							'cwd'              => sys_get_temp_dir() . '/cmux-bak-gone-' . uniqid(),
+							'agent'            => 'claude',
+							'agent_session_id' => 'sess-1',
+						] ],
+					],
+				],
+			],
+		] ), $cmux );
+
+		ob_start();
+		$bak->restore();
+		ob_end_clean();
+
+		$this->assertSame( [], $this->sleeps );
 	}
 
 	public function testWorkspaceCreationIgnoresAStaleFirstCwd(): void {

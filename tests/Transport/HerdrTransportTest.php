@@ -51,6 +51,7 @@ final class HerdrTransportTest extends TestCase
 	protected function tearDown(): void
 	{
 		putenv('HERDR_BIN');
+		putenv('HERDR_STUB_DIR');
 		putenv('CODEX_SESSIONS_DIR');
 		parent::tearDown();
 	}
@@ -59,31 +60,34 @@ final class HerdrTransportTest extends TestCase
 	 * A stub herdr that answers each verb from a file under $stubDir, so a test
 	 * changes one response by writing one file. A missing file for a JSON verb makes
 	 * the stub fail the way herdr does (error JSON on stderr, exit 1).
+	 *
+	 * The stub body names NO per-test path — it reads HERDR_STUB_DIR — so every test in
+	 * the class resolves to the same content-addressed executable via sharedStub(). That
+	 * is not cosmetic: macOS assesses each new executable on its first exec (~58ms here,
+	 * measured), and a fresh stub per test cost this 79-test class ~4.6s.
 	 */
 	private function installStub(): void
 	{
-		$bin = $this->stubDir . '/herdr-stub';
-		$dir = escapeshellarg($this->stubDir);
 		$script = <<<SH
 #!/bin/sh
-printf "%s\\n" "\$*" >> {$dir}/argv.log
+dir="\$HERDR_STUB_DIR"
+printf "%s\\n" "\$*" >> "\$dir/argv.log"
 fail() {
   printf '%s' '{"error":{"code":"stub","message":"stub has no answer for '"\$1 \$2"'"}}' >&2
   exit 1
 }
 case "\$1 \$2" in
-  "api snapshot")       cat {$dir}/snapshot.json 2>/dev/null || fail "\$1" "\$2" ;;
-  "pane process-info")  cat {$dir}/procinfo-"\$4".json 2>/dev/null || fail "\$1" "\$2" ;;
-  "pane read")          cat {$dir}/screen.txt 2>/dev/null || fail "\$1" "\$2" ;;
-  "workspace create")   cat {$dir}/ws-create.json 2>/dev/null || fail "\$1" "\$2" ;;
-  "pane split")         cat {$dir}/pane-split.json 2>/dev/null || fail "\$1" "\$2" ;;
-  "status "*)           cat {$dir}/status.txt 2>/dev/null ;;
+  "api snapshot")       cat "\$dir/snapshot.json" 2>/dev/null || fail "\$1" "\$2" ;;
+  "pane process-info")  cat "\$dir/procinfo-"\$4".json" 2>/dev/null || fail "\$1" "\$2" ;;
+  "pane read")          cat "\$dir/screen.txt" 2>/dev/null || fail "\$1" "\$2" ;;
+  "workspace create")   cat "\$dir/ws-create.json" 2>/dev/null || fail "\$1" "\$2" ;;
+  "pane split")         cat "\$dir/pane-split.json" 2>/dev/null || fail "\$1" "\$2" ;;
+  "status "*)           cat "\$dir/status.txt" 2>/dev/null ;;
   *)                    echo '{"id":"stub","result":{"type":"ok"}}' ;;
 esac
 SH;
-		file_put_contents($bin, $script);
-		chmod($bin, 0755);
-		putenv('HERDR_BIN=' . $bin);
+		putenv('HERDR_BIN=' . self::sharedStub('herdr-transport-stub', $script));
+		putenv('HERDR_STUB_DIR=' . $this->stubDir);
 		copy($this->fixture, $this->stubDir . '/snapshot.json');
 	}
 
@@ -296,7 +300,7 @@ SH;
 
 	public function testRenameSurfaceReportsAFailedRename(): void
 	{
-		file_put_contents($this->stubDir . '/herdr-stub', "#!/bin/sh\nexit 1\n");
+		putenv('HERDR_BIN=' . self::sharedStub('herdr-failing-stub', "#!/bin/sh\nexit 1\n"));
 
 		$this->assertFalse($this->transport()->renameSurface('wA', 'wA:p1', 'x'));
 	}
@@ -1134,9 +1138,8 @@ SH;
 	/** A failed close reads as a failure, not as an exception a mid-loop caller dies on. */
 	public function testAFailedCloseReportsHerdrsOwnMessageWithANonZeroExit(): void
 	{
-		$bin = $this->stubDir . '/herdr-fail';
-		file_put_contents($bin, "#!/bin/sh\nprintf '%s' '{\"error\":{\"code\":\"pane_not_found\",\"message\":\"pane wZZ:p9 not found\"}}' >&2\nexit 1\n");
-		chmod($bin, 0755);
+		$bin = self::sharedStub('herdr-pane-not-found-stub',
+			"#!/bin/sh\nprintf '%s' '{\"error\":{\"code\":\"pane_not_found\",\"message\":\"pane wZZ:p9 not found\"}}' >&2\nexit 1\n");
 		putenv('HERDR_BIN=' . $bin);
 
 		$res = $this->transport()->closeSurface('wZZ:p9');

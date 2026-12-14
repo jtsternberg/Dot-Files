@@ -151,6 +151,7 @@ final class CmuxBakOperationsTest extends TestCase {
 
 		$this->assertStringContainsString( 'awaiting trust confirmation', $output );
 		$this->assertSame( [], $cmux->sent );
+		$this->assertSame( [ 500000 ], $this->sleeps, 'the prompt settle must go through the injected sleeper' );
 	}
 
 	public function testConstructionLeavesOperationalCmuxLazy(): void {

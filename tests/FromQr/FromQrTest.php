@@ -22,19 +22,44 @@ final class FromQrTest extends TestCase {
 			unlink( $file );
 		}
 		rmdir( $this->dir );
+		putenv( 'FRQR_ARGS' );
+		putenv( 'FRQR_BODY' );
+		putenv( 'PBCLIP' );
 		parent::tearDown();
 	}
 
+	/**
+	 * A zbarimg stub whose payload is fixed at BUILD time, so its body is identical for
+	 * every test that asks for the same answer and sharedStub() can reuse one executable.
+	 * The per-test $dir reaches it through the environment instead: FRQR_ARGS for the
+	 * argv capture, FRQR_BODY for stdout. macOS assesses each new executable on first
+	 * exec (~58ms), so a fresh stub per decoder() call cost this class real seconds.
+	 */
 	private function decoder( string $output = "https://example.com/\n", int $code = 0, string $error = '' ): QrDecoder {
-		$stub = $this->dir . '/zbarimg';
-		file_put_contents( $stub, "#!/usr/bin/env php\n<?php\n"
-			. 'file_put_contents(' . var_export( $this->dir . '/args', true ) . ', json_encode(array_slice($argv, 1)));' . "\n"
-			. 'fwrite(STDOUT, ' . var_export( $output, true ) . ');' . "\n"
-			. 'fwrite(STDERR, ' . var_export( $error, true ) . ');' . "\n"
-			. 'exit(' . $code . ');' );
-		chmod( $stub, 0755 );
+		$body = json_encode( [ $output, $code, $error ] );
+		$stub = self::sharedStub( 'from-qr-zbarimg', "#!/usr/bin/env php\n<?php\n"
+			. '$f = getenv("FRQR_ARGS"); if ($f) { file_put_contents($f, json_encode(array_slice($argv, 1))); }' . "\n"
+			. '$b = json_decode(getenv("FRQR_BODY"), true);' . "\n"
+			. 'fwrite(STDOUT, $b[0]);' . "\n"
+			. 'fwrite(STDERR, $b[2]);' . "\n"
+			. 'exit($b[1]);' );
+		putenv( 'FRQR_ARGS=' . $this->dir . '/args' );
+		putenv( 'FRQR_BODY=' . $body );
 
 		return new QrDecoder( $stub );
+	}
+
+	/**
+	 * A pbcopy that drains stdin into this test's clipboard file. Copied rather than
+	 * sharedExec'd because PATH lookup needs the name `pbcopy` inside a per-test dir,
+	 * but the COPY is of one pre-assessed executable — the macOS first-exec cost is
+	 * paid once per suite run, not once per test.
+	 */
+	private function installPbcopy(): void {
+		$path = $this->dir . '/pbcopy';
+		copy( self::sharedStub( 'from-qr-pbcopy', "#!/bin/sh\ncat > \"\$PBCLIP\"\n" ), $path );
+		chmod( $path, 0755 );
+		putenv( 'PBCLIP=' . $this->dir . '/clipboard' );
 	}
 
 	private function dispatch( array $args, QrDecoder $decoder ): array {
@@ -112,9 +137,7 @@ final class FromQrTest extends TestCase {
 	}
 
 	public function testCopyWorksBeforeOrAfterImagePath(): void {
-		$stub = $this->dir . '/pbcopy';
-		file_put_contents( $stub, "#!/bin/sh\ncat > " . escapeshellarg( $this->dir . '/clipboard' ) . "\n" );
-		chmod( $stub, 0755 );
+		$this->installPbcopy();
 		putenv( 'PATH=' . $this->dir . ':' . getenv( 'PATH' ) );
 		foreach ( [ [ '--copy', $this->dir . '/image with spaces.png' ], [ $this->dir . '/image with spaces.png', '--copy' ] ] as $args ) {
 			[ $code, $output ] = $this->dispatch( $args, $this->decoder( "copied value\n" ) );
@@ -125,9 +148,7 @@ final class FromQrTest extends TestCase {
 	}
 
 	public function testCopyWorksWithJsonOutputAndCopiesOnlyTheResult(): void {
-		$stub = $this->dir . '/pbcopy';
-		file_put_contents( $stub, "#!/bin/sh\ncat > " . escapeshellarg( $this->dir . '/clipboard' ) . "\n" );
-		chmod( $stub, 0755 );
+		$this->installPbcopy();
 		$oldPath = getenv( 'PATH' );
 		putenv( 'PATH=' . $this->dir . ':' . $oldPath );
 		[ $code, $output ] = $this->dispatch( [ '--copy', $this->dir . '/image with spaces.png', '--json' ], $this->decoder( "copy me\n" ) );

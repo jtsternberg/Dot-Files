@@ -2,6 +2,7 @@
 namespace JT;
 
 use JT\Helpers\Cmux;
+use JT\LocalModels\Sleeper;
 
 class CmuxBak {
 
@@ -710,10 +711,19 @@ class CmuxBak {
 	/** Codex pauses at this prompt in an untrusted cwd; never answer it on the user's behalf. */
 	protected function warnIfCodexTrustPrompt(string $agent, string $surfRef, string $wsRef): void {
 		if ($agent !== 'codex' || $this->dryRun) { return; }
-		usleep(500000);
+		$this->waitForCodexPrompt();
 		$screen = $this->cmux->readScreen($surfRef, $wsRef);
 		if (stripos($screen, 'Do you trust the contents of this directory?') === false) { return; }
 		$this->cli->err('    Codex is awaiting trust confirmation in this surface; resume is not complete.');
+	}
+
+	/**
+	 * Codex's startup prompt is drawn asynchronously after the resume is typed; half a
+	 * second is the empirically long-enough settle. Sleeper for the same reason as
+	 * waitForShellSetup(): the wait is real in production and incidental in tests.
+	 */
+	protected function waitForCodexPrompt(): void {
+		Sleeper::usleep(500000);
 	}
 
 	/**
@@ -1015,11 +1025,21 @@ class CmuxBak {
 
 		$this->cli->msg("    → cd {$cwd}");
 		$this->cmux->sendToSurface($surfRef, $wsRef, "cd {$cwd}\n");
-		if (!$this->dryRun) {
-			usleep(300000);
-		}
+		$this->waitForShellSetup();
 
 		return true;
+	}
+
+	/**
+	 * The pause after typing a cd into a fresh shell, before the agent resume that
+	 * depends on it. Sleeper, not usleep(), for the same reason the model store uses
+	 * it: a real wait here would charge every restore test 0.3s per surface, and the
+	 * wait is incidental to what those tests assert.
+	 */
+	protected function waitForShellSetup(): void {
+		if (!$this->dryRun) {
+			Sleeper::usleep(300000);
+		}
 	}
 
 	/**
