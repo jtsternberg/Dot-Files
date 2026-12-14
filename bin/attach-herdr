@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Attach to a herdr pane's terminal by session id, pane/terminal id, title or cwd
+# Attach to a herdr pane's terminal by session id, pane/terminal id, tab, title or cwd
 # By Justin Sternberg <me@jtsternberg.com>
 #
 # Version 0.1.0
 #
 # Matches agent session id (prefix), exact pane_id/terminal_id, or a
-# case-insensitive substring of the terminal title or cwd. One match attaches
-# immediately; several open a picker (fzf when installed, else a numbered menu).
+# case-insensitive substring of the tab label ("workspace tab" also works),
+# terminal title or cwd. One match attaches immediately; several open a picker
+# (fzf when installed, else a numbered menu).
 #
 # Usage:
 # attach-herdr [--takeover] [query...]
@@ -15,7 +16,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR > 2 && /^# ====/ { exit } NR > 2 { sub(/^# ?/, ""); print }' "$0"
 }
 
 TAKEOVER=""
@@ -43,6 +44,14 @@ if ! jq -e '.result.panes | type == "array"' >/dev/null 2>&1 <<< "$PANES_JSON"; 
   exit 1
 fi
 
+# Tab and workspace labels are what herdr's tab strip and sidebar show, so
+# they are what a user types. Their lists are optional: a failure just leaves
+# the labels out of matching.
+TABS_JSON="$(herdr tab list 2>/dev/null)" || TABS_JSON='{}'
+WORKSPACES_JSON="$(herdr workspace list 2>/dev/null)" || WORKSPACES_JSON='{}'
+jq -e . >/dev/null 2>&1 <<< "$TABS_JSON" || TABS_JSON='{}'
+jq -e . >/dev/null 2>&1 <<< "$WORKSPACES_JSON" || WORKSPACES_JSON='{}'
+
 # cwd matches below $HOME only, or "jt" would match every pane via /Users/JT.
 # Every column gets a non-empty default: tab is IFS whitespace, so `read`
 # collapses an empty TSV field and shifts the rest left.
@@ -50,14 +59,21 @@ MATCHES=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && MATCHES+=("$line")
 done < <(
-  jq -r --arg q "$QUERY" --arg home "${HOME%/}/" '
+  jq -r --arg q "$QUERY" --arg home "${HOME%/}/" \
+    --argjson tabs "$TABS_JSON" --argjson workspaces "$WORKSPACES_JSON" '
     ($q | ascii_downcase) as $ql |
+    ([$tabs.result.tabs[]? | {key: .tab_id, value: (.label // "")}] | from_entries) as $tab_labels |
+    ([$workspaces.result.workspaces[]? | {key: .workspace_id, value: (.label // "" | ltrimstr($home))}] | from_entries) as $ws_labels |
     .result.panes[] |
+    ($tab_labels[.tab_id // ""] // "") as $tab |
+    ($ws_labels[.workspace_id // ""] // "") as $ws |
     select(
       $ql == "" or
       ((.agent_session.value // "" | ascii_downcase) | startswith($ql)) or
       ((.terminal_title_stripped // .terminal_title // "" | ascii_downcase) | contains($ql)) or
       ((.foreground_cwd // .cwd // "" | ltrimstr($home) | ascii_downcase) | contains($ql)) or
+      ($tab | ascii_downcase | contains($ql)) or
+      ("\($ws) \($tab)" | ascii_downcase | contains($ql)) or
       ((.pane_id // "" | ascii_downcase) == $ql) or
       ((.terminal_id // "" | ascii_downcase) == $ql)
     ) |
@@ -67,6 +83,7 @@ done < <(
       (.pane_id // "-"),
       (.agent // "shell"),
       (.agent_status // "-"),
+      (if $tab == "" then "-" else $tab end),
       (.terminal_title_stripped // .terminal_title // "(untitled)"),
       (.agent_session.value // "no-session")
     ] | @tsv
@@ -88,14 +105,14 @@ attach_term() {
 }
 
 if (( COUNT == 1 )); then
-  IFS=$'\t' read -r term_id pane_id agent status title sess_id <<< "${MATCHES[0]}"
-  attach_term "$term_id" "[$pane_id] $title"
+  IFS=$'\t' read -r term_id pane_id agent status tab title sess_id <<< "${MATCHES[0]}"
+  attach_term "$term_id" "[$pane_id] $tab › $title"
 fi
 
 DISPLAY_LINES=()
 for row in "${MATCHES[@]}"; do
-  IFS=$'\t' read -r term_id pane_id agent status title sess_id <<< "$row"
-  DISPLAY_LINES+=("$(printf '%s\t[%-7s] (%-6s %-7s) %s  [%s]' "$term_id" "$pane_id" "$agent" "$status" "$title" "${sess_id:0:8}")")
+  IFS=$'\t' read -r term_id pane_id agent status tab title sess_id <<< "$row"
+  DISPLAY_LINES+=("$(printf '%s\t[%-7s] (%-6s %-7s) %s › %s  [%s]' "$term_id" "$pane_id" "$agent" "$status" "$tab" "$title" "${sess_id:0:8}")")
 done
 
 if command -v fzf >/dev/null 2>&1; then
