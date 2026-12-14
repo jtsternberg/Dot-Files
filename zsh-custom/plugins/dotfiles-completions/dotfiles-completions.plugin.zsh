@@ -564,20 +564,30 @@ _codex_alt() {
 	_normal
 }
 
-_attach_herdr_panes() {
-	local output
-	local -a panes
-	output="$(command herdr pane list 2>/dev/null | command jq -r '.result.panes[] | select(.terminal_id) | "\(.pane_id):\(.agent // "shell") \(.terminal_title_stripped // .terminal_title // "")"' 2>/dev/null)" || return 1
+# Offers tab labels, since herdr's tab strip and sidebar show tab and workspace
+# labels, never pane titles.
+_attach_herdr_tabs() {
+	local tabs_json workspaces_json output name
+	local -a tabs
+	tabs_json="$(command herdr tab list 2>/dev/null)" || return 1
+	workspaces_json="$(command herdr workspace list 2>/dev/null)" || workspaces_json='{}'
+	output="$(command jq -r --argjson ws "$workspaces_json" '
+		([$ws.result.workspaces[]? | {key: .workspace_id, value: (.label // "")}] | from_entries) as $labels |
+		.result.tabs[] | select(.label) | "\(.label)\t\($labels[.workspace_id] // "")"
+	' <<< "$tabs_json" 2>/dev/null)" || return 1
 	[[ -n $output ]] || return 1
-	panes=("${(@f)output}")
-	_describe -t herdr-panes 'herdr pane' panes
+	for name in "${(@f)output}"; do
+		# _describe uses a colon to separate a value from its description.
+		tabs+=("${${name%%$'\t'*}//:/\\:}:${name#*$'\t'}")
+	done
+	_describe -t herdr-tabs 'herdr tab' tabs
 }
 
 _attach_herdr() {
 	_arguments \
 		'(-h --help)'{-h,--help}'[display help]' \
 		'--takeover[take over input on attach]' \
-		'*:query (session id, pane id, title or cwd):_attach_herdr_panes'
+		'*:query (tab, session id, pane id, title or cwd):_attach_herdr_tabs'
 }
 
 compdef _graveyard graveyard

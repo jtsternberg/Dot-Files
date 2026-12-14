@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Attach to a herdr pane's terminal by session id, pane/terminal id, tab, title or cwd
+# Attach to a herdr pane by tab label, session id, pane/terminal id, title or cwd
 # By Justin Sternberg <me@jtsternberg.com>
 #
 # Version 0.1.0
@@ -83,6 +83,7 @@ done < <(
       (.pane_id // "-"),
       (.agent // "shell"),
       (.agent_status // "-"),
+      (if $ws == "" then "-" else $ws end),
       (if $tab == "" then "-" else $tab end),
       (.terminal_title_stripped // .terminal_title // "(untitled)"),
       (.agent_session.value // "no-session")
@@ -105,14 +106,14 @@ attach_term() {
 }
 
 if (( COUNT == 1 )); then
-  IFS=$'\t' read -r term_id pane_id agent status tab title sess_id <<< "${MATCHES[0]}"
-  attach_term "$term_id" "[$pane_id] $tab › $title"
+  IFS=$'\t' read -r term_id pane_id agent status ws tab title sess_id <<< "${MATCHES[0]}"
+  attach_term "$term_id" "$ws › $tab"
 fi
 
 DISPLAY_LINES=()
 for row in "${MATCHES[@]}"; do
-  IFS=$'\t' read -r term_id pane_id agent status tab title sess_id <<< "$row"
-  DISPLAY_LINES+=("$(printf '%s\t[%-7s] (%-6s %-7s) %s › %s  [%s]' "$term_id" "$pane_id" "$agent" "$status" "$tab" "$title" "${sess_id:0:8}")")
+  IFS=$'\t' read -r term_id pane_id agent status ws tab title sess_id <<< "$row"
+  DISPLAY_LINES+=("$(printf '%s\t%s › %s  (%s %s)  %s  [%s %s]' "$term_id" "$ws" "$tab" "$agent" "$status" "$title" "$pane_id" "${sess_id:0:8}")")
 done
 
 if command -v fzf >/dev/null 2>&1; then
