@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Attach to a herdr pane's terminal by session id, pane/terminal id, title or cwd
+# By Justin Sternberg <me@jtsternberg.com>
+#
+# Version 0.1.0
+#
+# Matches agent session id (prefix), exact pane_id/terminal_id, or a
+# case-insensitive substring of the terminal title or cwd. One match attaches
+# immediately; several open a picker (fzf when installed, else a numbered menu).
+#
+# Usage:
+# attach-herdr [--takeover] [query...]
+# =============================================================================
+set -euo pipefail
+
+usage() {
+  sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+TAKEOVER=""
+QUERY_PARTS=()
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    --takeover) TAKEOVER="--takeover" ;;
+    *) QUERY_PARTS+=("$arg") ;;
+  esac
+done
+QUERY="${QUERY_PARTS[*]:-}"
+
+for dep in herdr jq; do
+  if ! command -v "$dep" >/dev/null 2>&1; then
+    echo "Error: $dep is required." >&2
+    exit 1
+  fi
+done
+
+PANES_JSON="$(herdr pane list)"
+if ! jq -e '.result.panes | type == "array"' >/dev/null 2>&1 <<< "$PANES_JSON"; then
+  echo "Error: unexpected output from 'herdr pane list':" >&2
+  echo "$PANES_JSON" >&2
+  exit 1
+fi
+
+# cwd matches below $HOME only, or "jt" would match every pane via /Users/JT.
+# Every column gets a non-empty default: tab is IFS whitespace, so `read`
+# collapses an empty TSV field and shifts the rest left.
+MATCHES=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && MATCHES+=("$line")
+done < <(
+  jq -r --arg q "$QUERY" --arg home "${HOME%/}/" '
+    ($q | ascii_downcase) as $ql |
+    .result.panes[] |
+    select(
+      $ql == "" or
+      ((.agent_session.value // "" | ascii_downcase) | startswith($ql)) or
+      ((.terminal_title_stripped // .terminal_title // "" | ascii_downcase) | contains($ql)) or
+      ((.foreground_cwd // .cwd // "" | ltrimstr($home) | ascii_downcase) | contains($ql)) or
+      ((.pane_id // "" | ascii_downcase) == $ql) or
+      ((.terminal_id // "" | ascii_downcase) == $ql)
+    ) |
+    select(.terminal_id != null and .terminal_id != "") |
+    [
+      .terminal_id,
+      (.pane_id // "-"),
+      (.agent // "shell"),
+      (.agent_status // "-"),
+      (.terminal_title_stripped // .terminal_title // "(untitled)"),
+      (.agent_session.value // "no-session")
+    ] | @tsv
+  ' <<< "$PANES_JSON"
+)
+
+COUNT="${#MATCHES[@]}"
+
+if (( COUNT == 0 )); then
+  echo "No matching herdr panes found${QUERY:+ for: $QUERY}" >&2
+  exit 1
+fi
+
+attach_term() {
+  local term_id="$1"
+  local label="$2"
+  echo "Attaching to $label ($term_id)..."
+  exec herdr terminal attach ${TAKEOVER:+"$TAKEOVER"} "$term_id"
+}
+
+if (( COUNT == 1 )); then
+  IFS=$'\t' read -r term_id pane_id agent status title sess_id <<< "${MATCHES[0]}"
+  attach_term "$term_id" "[$pane_id] $title"
+fi
+
+DISPLAY_LINES=()
+for row in "${MATCHES[@]}"; do
+  IFS=$'\t' read -r term_id pane_id agent status title sess_id <<< "$row"
+  DISPLAY_LINES+=("$(printf '%s\t[%-7s] (%-6s %-7s) %s  [%s]' "$term_id" "$pane_id" "$agent" "$status" "$title" "${sess_id:0:8}")")
+done
+
+if command -v fzf >/dev/null 2>&1; then
+  CHOICE="$(printf '%s\n' "${DISPLAY_LINES[@]}" | fzf --with-nth=2.. --delimiter=$'\t' --prompt="Attach to herdr pane> ")" || exit 0
+  attach_term "${CHOICE%%$'\t'*}" "${CHOICE#*$'\t'}"
+fi
+
+echo "Multiple matching panes found. Pick one to attach:" >&2
+PS3="Select pane number (or Ctrl+C to cancel): "
+MENU_ITEMS=()
+for item in "${DISPLAY_LINES[@]}"; do
+  MENU_ITEMS+=("${item#*$'\t'}")
+done
+select choice in "${MENU_ITEMS[@]}"; do
+  if [[ -n "$choice" ]]; then
+    attach_term "${DISPLAY_LINES[$((REPLY - 1))]%%$'\t'*}" "$choice"
+  fi
+  echo "Invalid selection." >&2
+done

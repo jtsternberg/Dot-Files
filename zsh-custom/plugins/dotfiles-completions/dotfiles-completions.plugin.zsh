@@ -564,7 +564,24 @@ _codex_alt() {
 	_normal
 }
 
+_attach_herdr_panes() {
+	local output
+	local -a panes
+	output="$(command herdr pane list 2>/dev/null | command jq -r '.result.panes[] | select(.terminal_id) | "\(.pane_id):\(.agent // "shell") \(.terminal_title_stripped // .terminal_title // "")"' 2>/dev/null)" || return 1
+	[[ -n $output ]] || return 1
+	panes=("${(@f)output}")
+	_describe -t herdr-panes 'herdr pane' panes
+}
+
+_attach_herdr() {
+	_arguments \
+		'(-h --help)'{-h,--help}'[display help]' \
+		'--takeover[take over input on attach]' \
+		'*:query (session id, pane id, title or cwd):_attach_herdr_panes'
+}
+
 compdef _graveyard graveyard
+compdef _attach_herdr attach-herdr
 compdef _cmux_bak_lazy cmux-bak
 compdef _linux_catchup_lazy linux-catchup
 compdef _claude_update_lazy claude-update
