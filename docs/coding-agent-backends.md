@@ -1,8 +1,6 @@
 # Coding-Agent Backends (Alternate Providers)
 
-Shell functions in `.misc-functions` that run existing coding-agent harnesses
-(Claude Code, Pi, Aider, Codex) against alternate model providers instead of
-their default backends. Currently: Kimi (Moonshot AI) and SubQ Savant.
+The shell functions in `.misc-functions` run Claude Code, Pi and Aider with Kimi models from Moonshot AI.
 
 Why: cheap, capable coding models are useful as an alternate backend for
 personal projects where Anthropic/OpenAI spend isn't justified.
@@ -14,10 +12,7 @@ ONLY — no work code, secrets, or customer data. Every helper prints a yellow
 banner on invocation so this is impossible to forget. Keep that banner in any
 future helper that sends prompts outside trusted providers.
 
-Current boundaries:
-
-- **Kimi** → Moonshot AI (China)
-- **SubQ** → SubQ
+Kimi sends prompts to Moonshot AI (China).
 
 ## Kimi (Moonshot AI)
 
@@ -136,21 +131,6 @@ Naming: **Moonshot AI** is the company — API endpoints and keys live at
 `api.moonshot.ai` / `platform.moonshot.ai`. **Kimi** is the product brand —
 docs live at `platform.kimi.ai`. Same company, two domains; don't let the
 mismatch fool you.
-
-## SubQ Savant in Codex
-
-`yolo-savant` launches Codex with approvals and sandboxing disabled. It uses
-Savant 1.4 with a 4M-token context window and calls the SubQ Responses API
-directly. Create a [SubQ key](https://console.subq.ai/) and export it as
-`SUBQ_API_KEY` in your shell or in `private/subq.env` (mode `600`). The
-launcher loads the key and provider settings for that invocation. It
-defaults to low reasoning effort and disables Codex's built-in web search.
-It also disables Codex's `view_image` tool. SubQ rejects image tool
-outputs (`input/N/output: must be string`), and once a screenshot lands in
-the history the session can't recover, even on resume.
-
-SubQ's free offer runs through December 13, 2026. Check the current
-[SubQ price](https://docs.subq.ai/using-the-api/models/) before running it later.
 
 ## Adding helpers for other models (the pattern)
 
