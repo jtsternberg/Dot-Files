@@ -610,7 +610,7 @@ compdef _op_lazy op
 # Homebrew ships _codex; an npm install (the Linux boxes) has none, and the
 # aliases below fail with "unknown command or service: codex" without one.
 (( $+functions[_codex] )) || compdef _codex_lazy codex
-compdef codex-personal=codex codex-work=codex
+compdef codex-personal=codex codex-work=codex yolo-savant=codex
 compdef _codex_alt codex-alt
 compdef _setup_obsidian_vault setup-obsidian-vault
 compdef _obsidian_vault_chat obsidian-vault-chat
