@@ -18,9 +18,10 @@
         }
     },
     "scripts": {
-        "test": "phpunit"
+        "test": "paratest"
     },
     "require-dev": {
-        "phpunit/phpunit": "^11"
+        "phpunit/phpunit": "^11",
+        "brianium/paratest": "^7.8"
     }
 }
