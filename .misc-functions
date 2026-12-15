@@ -306,6 +306,20 @@ yolo-savant() (
 		"$@"
 )
 
+# Pi coding agent powered by SubQ Savant (provider defined in pi/agent/models.json, symlinked to ~/.pi/agent/models.json by symdotfiles).
+pi-savant() {
+	local key_file="$HOME/.dotfiles/private/subq.env"
+	if [[ -z "$SUBQ_API_KEY" && -r "$key_file" ]]; then
+		source "$key_file"
+	fi
+	if [[ -z "$SUBQ_API_KEY" ]]; then
+		echo 'SUBQ_API_KEY not set — get a key at console.subq.ai and export it in private/subq.env' >&2
+		return 1
+	fi
+	print -P -u2 -- '%F{yellow}SAVANT MODE — prompts go to Subquadratic. Personal/public work only.%f'
+	SUBQ_API_KEY="$SUBQ_API_KEY" command pi --provider subq --model subq-savant-1.4 "$@"
+}
+
 # Pi coding agent powered by Moonshot Kimi (provider defined in pi/agent/models.json, symlinked to ~/.pi/agent/models.json by symdotfiles).
 kimi-pi() {
 	if [[ -z "$MOONSHOT_API_KEY" ]]; then

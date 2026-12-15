@@ -1,5 +1,20 @@
 {
   "providers": {
+    "subq": {
+      "api": "openai-responses",
+      "apiKey": "$SUBQ_API_KEY",
+      "baseUrl": "https://api.subq.ai/v1",
+      "models": [
+        {
+          "contextWindow": 4000000,
+          "id": "subq-savant-1.4",
+          "input": [
+            "text"
+          ],
+          "reasoning": true
+        }
+      ]
+    },
     "moonshot": {
       "api": "openai-completions",
       "apiKey": "$MOONSHOT_API_KEY",
