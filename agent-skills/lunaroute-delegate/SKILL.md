@@ -15,6 +15,10 @@ Both use Lunaroute. Send only material authorized for that provider.
 | pi-deepseek / luna-deepseek | lunaroute/deepseek-4.1-flash | `npx @lunaroute/cli@0.14.8 run claude --model deepseek-4.1-flash` |
 
 Check `pi --list-models lunaroute` and the local shell aliases for drift.
+In an interactive shell, pass Claude flags directly to `luna-glm` and
+`luna-deepseek`, for example `luna-deepseek --resume <session-id>`.
+The aliases supply the `--` separator. Add it yourself before Claude flags
+when using the expanded commands.
 Use expanded commands because noninteractive shells may skip aliases.
 Keep the requested model. If unspecified, ask which one.
 
