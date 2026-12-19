@@ -43,7 +43,10 @@ runs the same model in Pi (provider `subq` registered in
 outputs). Both use Savant 1.4 with a 4M-token context window and call the
 SubQ Responses API. Create a [SubQ key](https://console.subq.ai/) and export it as
 `SUBQ_API_KEY` in your shell or in `private/subq.env` (mode `600`). The
-launcher loads the key and provider settings for that invocation. It
+launcher loads the key and provider settings for that invocation. Pi's
+`subq` provider resolves the key itself (env first, then
+`private/subq.env`), so Savant also appears in Pi sessions started by
+GUI apps such as T3 Code, which never source the shell files. It
 defaults to low reasoning effort and disables Codex's built-in web search.
 It also disables Codex's `view_image` tool. SubQ rejects image tool
 outputs (`input/N/output: must be string`), and once a screenshot lands in

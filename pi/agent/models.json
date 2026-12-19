@@ -2,7 +2,7 @@
   "providers": {
     "subq": {
       "api": "openai-responses",
-      "apiKey": "$SUBQ_API_KEY",
+      "apiKey": "!sh -c 'printenv SUBQ_API_KEY || { . ~/.dotfiles/private/subq.env && printenv SUBQ_API_KEY; }'",
       "baseUrl": "https://api.subq.ai/v1",
       "models": [
         {
