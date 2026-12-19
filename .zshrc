@@ -108,7 +108,8 @@ alias claudecreateissue='claude "/create-github-issue"'
 alias claudecommitstaged='claude --model sonnet "/commit-staged"'
 alias weeklylog='goto monorepo && command claude --dangerously-skip-permissions "/weeklylog"'
 # Cheapest possible headless ping to start the 5hr usage-window clock (see cron: crontab -l).
-alias claudeping='command claude -p "hello" --model haiku --safe-mode --tools "" --no-session-persistence --dangerously-skip-permissions --max-budget-usd 0.01'
+alias claudeping='command claude -p "say '\''pong'\''" --model haiku --safe-mode --tools "" --no-session-persistence --dangerously-skip-permissions --max-budget-usd 0.01'
+alias codexping='command codex exec --skip-git-repo-check --ephemeral -s read-only --ignore-user-config --ignore-rules --no-subagents -m gpt-5.6-luna -c model_reasoning_effort="\"low\"" "say '\''pong'\''" </dev/null'
 alias agyolo='agy --dangerously-skip-permissions'
 alias claudecommitsig='sed -n '\''s/^AUTO_COMMIT_CLAUDE_SIGNATURE="\(.*\)"$/\1/p'\'' ~/.config/ai-tooling/config 2>/dev/null || true'
 # The board writes only to the log, never to this terminal: a pipe to `tee` here
