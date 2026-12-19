@@ -40,7 +40,8 @@ shells may skip aliases. Preserve any credential checks and warnings.
 `yolo-savant` launches Codex with approvals and sandboxing disabled; `pi-savant`
 runs the same model in Pi (provider `subq` registered in
 `pi/agent/models.json`, text-only input since SubQ rejects image tool
-outputs). Both use Savant 1.4 with a 4M-token context window and call the
+outputs, and the `off` thinking level hidden since SubQ rejects disabling
+reasoning). Both use Savant 1.4 with a 4M-token context window and call the
 SubQ Responses API. Create a [SubQ key](https://console.subq.ai/) and export it as
 `SUBQ_API_KEY` in your shell or in `private/subq.env` (mode `600`). The
 launcher loads the key and provider settings for that invocation. Pi's

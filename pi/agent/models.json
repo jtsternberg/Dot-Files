@@ -11,7 +11,10 @@
           "input": [
             "text"
           ],
-          "reasoning": true
+          "reasoning": true,
+          "thinkingLevelMap": {
+            "off": null
+          }
         }
       ]
     },
