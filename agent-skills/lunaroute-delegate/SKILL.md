@@ -20,6 +20,9 @@ In an interactive shell, pass Claude flags directly to `luna-glm` and
 The aliases supply the `--` separator. Add it yourself before Claude flags
 when using the expanded commands.
 Use expanded commands because noninteractive shells may skip aliases.
+Pass Claude's own flags after `--`: `lunaroute run` reads `-p` as its
+`--profile`, so `... run claude --model X -p "hi"` fails with "Not logged
+in" even when `lunaroute whoami` is signed in. Headless: `... -- -p "hi"`.
 Keep the requested model. If unspecified, ask which one.
 
 ## New worker
@@ -55,6 +58,11 @@ omit --wait and include the Hotline instructions below in the task.
 herdr agent prompt "$name" "$task" --wait
 herdr agent read "$name" --lines 80
 ```
+
+A fresh Pi can drop the first prompt (or send-text) while it is still
+drawing its startup screen, even after `agent start` reports ready. After
+sending, read the pane: no `Working` line and 0.0% context means the task
+never arrived, so send it once more. That is not a retry of submitted work.
 
 If blocked or timed out, inspect the same worker before retrying.
 Use `herdr agent wait "$name"` to resume waiting. Verify results and changes.
