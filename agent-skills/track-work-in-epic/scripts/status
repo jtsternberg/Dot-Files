@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs at skill load. Epic already labeled for this session → a short reminder; none → the full setup.
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+out=$("$dir/scripts/find-session-beads" 2>/dev/null)
+label=$(sed -n 's/^LABEL //p' <<<"$out")
+home_db=$(sed -n 's/^HOME_DB //p' <<<"$out")
+beads=$(sed -n 's/^BEAD //p' <<<"$out")
+if [[ -n "$beads" ]]; then
+  printf '%s\n' "This session already tracks its work here:" "$beads" "" \
+    "Use it. Add a child for every new todo as it comes up, close children as they land, and --append-notes for state. See \"Keep it current\" below."
+  exit 0
+fi
+printf '%s\n' "No epic is labeled for this session yet. Set one up before doing more work." \
+  "Label to use: ${label:-session:\$CLAUDE_CODE_SESSION_ID}" \
+  "Database for a new epic: ${home_db:-~/.beads-global}" ""
+sed -e "s#<label>#${label:-session:\$CLAUDE_CODE_SESSION_ID}#g" -e "s#<db>#${home_db:-~/.beads-global}#g" "$dir/references/setup.md"
