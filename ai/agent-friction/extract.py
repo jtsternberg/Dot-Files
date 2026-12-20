@@ -185,6 +185,10 @@ AGENT_SHAPES = [
     (re.compile(r"^/agentic-run\b"), "agentic-run command (agent-launched)"),
     (re.compile(r"^\s*\[T3 Code: the agent in T3 thread"), "T3 relay of another agent's message"),
     (re.compile(r"^\s*\[Orchestrator(?: autopilot)?\]"), "orchestrator order (codex lane callee)"),
+    (re.compile(r"^\s*\[Delayed-work timer\]"), "delayed-work timer wake"),
+    (re.compile(r"^\s*\[[A-Z][\w .-]{2,40} (?:conductor|watcher)\]"), "conductor/watcher bracket-tagged order"),
+    (re.compile(r"^\s*Overseer:\s"), "overseer message to a callee"),
+    (re.compile(r"^\s*Quota reset; you were cut off"), "quota-reset resume prompt"),
 ]
 HOOK_SHAPES = [
     (re.compile(r"^\s*Stop hook feedback"), "stop hook feedback"),
@@ -279,6 +283,32 @@ class Session:
         self.seq = 0
         self.first_seen = False
         self.pre_window = 0
+        self.model = None       # latest assistant model id seen
+        self.version = None     # latest harness version seen
+        self.awaiting = []      # records with no preceding model yet; filled by the next one
+        self.originator = None  # codex session_meta originator
+
+    def set_model(self, m):
+        """Record the model of an assistant message / codex turn. Records that had
+        no earlier model take the first one that follows."""
+        if not isinstance(m, str) or not m or m.startswith("<"):
+            return
+        self.model = m
+        for r in self.awaiting:
+            r["model"] = m
+        self.awaiting = []
+
+    def kind(self, o=None):
+        if self.harness == "codex":
+            return "codex" if self.originator in (None, "codex-tui") else f"codex-{self.originator}"
+        if self.is_sub:
+            return "subagent"
+        o = o or {}
+        if o.get("entrypoint") == "sdk-cli":
+            return "sdk-cli"
+        if o.get("entrypoint") == "t3-code" or o.get("promptSource") == "sdk":
+            return "t3"
+        return "callee" if self.callee else "interactive"
 
     def prefix(self):
         if self.is_sub:
@@ -300,7 +330,7 @@ class Session:
             self.cur["_after"].append(s)
             self.cur["_after_len"] += len(s) + 2
 
-    def add_user_record(self, ts, line_no, text, speaker, reason):
+    def add_user_record(self, ts, line_no, text, speaker, reason, kind="interactive", version=None):
         self.seq += 1
         before = "\n\n".join(self.buf)[-BEFORE_MAX:]
         rec = {
@@ -312,15 +342,25 @@ class Session:
             "before": before, "after": "",
             "after_compaction": self.compactions > 0, "compactions_before": self.compactions,
             "markers": markers_of(text),
+            "model": self.model, "harness_version": version or self.version, "session_kind": kind,
             "_after": [], "_after_len": 0,
         }
+        if self.model is None:
+            self.awaiting.append(rec)
         self.recs.append(rec)
         self.cur = rec
         self.buf = []
         return rec
 
     def finish(self):
+        # A session that exchanged peer/coordinator messages is a boss pane, not a plain interactive one.
+        boss = any(r["speaker_reason"].startswith("origin.kind=") and "another agent" in r["speaker_reason"]
+                   for r in self.recs)
         for r in self.recs:
+            if r["model"] is None:
+                r["model"] = "unknown"
+            if boss and r["session_kind"] == "interactive":
+                r["session_kind"] = "boss"
             r["after"] = "\n\n".join(r.pop("_after"))[:AFTER_MAX]
             r.pop("_after_len")
 
@@ -352,8 +392,11 @@ def read_claude(path, stats):
             if not cwd_seen and o.get("cwd"):
                 sess.project = o["cwd"]
                 cwd_seen = True
+            if o.get("version"):
+                sess.version = o["version"]
             if t == "assistant":
                 msg = o.get("message") or {}
+                sess.set_model(msg.get("model"))
                 content = msg.get("content")
                 if isinstance(content, str):
                     sess.add_assistant(content.strip())
@@ -399,7 +442,7 @@ def read_claude(path, stats):
             if out_of_window(ts):
                 sess.pre_window += 1
                 continue
-            sess.add_user_record(ts, n, text, cls[0], cls[1])
+            sess.add_user_record(ts, n, text, cls[0], cls[1], sess.kind(o), o.get("version"))
     sess.finish()
     return sess
 
@@ -427,7 +470,11 @@ def read_codex(path, stats):
             if t == "session_meta" and p:
                 sess.project = p.get("cwd") or sess.project
                 sess.sid = p.get("id") or sess.sid
+                sess.version = p.get("cli_version") or sess.version
+                sess.originator = p.get("originator") or sess.originator
                 continue
+            if t == "turn_context" and p:
+                sess.set_model(p.get("model"))
             if t == "turn_context" and p and sess.project == "?" and p.get("cwd"):
                 sess.project = p["cwd"]
             if t == "compacted":
@@ -473,7 +520,7 @@ def read_codex(path, stats):
                 sp, why = "agent", w
             else:
                 sp, why = "unknown", "codex transcript has no origin field; user turns may be JT or a dialing agent"
-            sess.add_user_record(ts, n, text, sp, why)
+            sess.add_user_record(ts, n, text, sp, why, sess.kind())
     sess.finish()
     return sess
 
@@ -481,7 +528,7 @@ def read_codex(path, stats):
 # ----------------------------------------------------------------- main ---
 def render(r):
     return (f"=== {r['id']} | {r['ts_et']} | {r['project']} | session {r['session_id']} | "
-            f"compactions_before={r['compactions_before']} ===\n"
+            f"compactions_before={r['compactions_before']} | model={r['model']} ===\n"
             f"--- AGENT BEFORE ---\n{r['before']}\n"
             f"--- JT ---\n{r['text']}\n"
             f"--- AGENT AFTER ---\n{r['after']}\n\n")
@@ -598,6 +645,10 @@ def main():
         for r in recs:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
+    with open(os.path.join(DATA, "models.jsonl"), "w") as f:
+        for r in recs:
+            f.write(json.dumps({k: r[k] for k in ("id", "model", "harness_version", "session_kind")}) + "\n")
+
     with open(os.path.join(DATA, "redactions.txt"), "w") as f:
         f.write("Redaction counts per kind (values never recorded).\n\n")
         for k, v in sorted(log.items(), key=lambda kv: -len(kv[1])):
@@ -694,6 +745,16 @@ def main():
         w("Human+unknown records by project (top 25):\n\n")
         for p, c in proj_total.most_common(25):
             w(f"- {p}: {c} (human {by_proj[(p, 'human')]}, unknown {by_proj[(p, 'unknown')]})\n")
+        w("\nRecords by model (speaker counts; model = assistant message before the record, else the one after):\n\n")
+        w("| model | human | unknown | agent | hook | human+unknown |\n|---|---|---|---|---|---|\n")
+        bym = defaultdict(Counter)
+        for r in recs:
+            bym[r["model"]][r["speaker"]] += 1
+        for m_, c_ in sorted(bym.items(), key=lambda kv: -(kv[1]["human"] + kv[1]["unknown"])):
+            w(f"| {m_} | {c_['human']} | {c_['unknown']} | {c_['agent']} | {c_['hook']} | {c_['human'] + c_['unknown']} |\n")
+        w("\nHuman+unknown records by session kind:\n\n")
+        for k_, c_ in Counter(r["session_kind"] for r in pick).most_common():
+            w(f"- {k_}: {c_}\n")
         w("\nRecords by day (ET):\n\n")
         for d in sorted(by_day):
             w(f"- {d}: " + ", ".join(f"{k} {v}" for k, v in by_day[d].most_common()) + "\n")
