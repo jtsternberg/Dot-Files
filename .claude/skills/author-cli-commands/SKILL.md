@@ -39,6 +39,21 @@ Read `.claude/skills/verify/SKILL.md` before live verification.
    dispatch:
 
 ```php
+#!/usr/bin/env php
+<?php
+namespace JT;
+# =============================================================================
+# {{description}}
+# By Justin Sternberg <me@jtsternberg.com>
+#
+# Version {{version}}
+#
+# {{detailed_description}}
+#
+# Usage:
+# {{command}} {{usage_example}}
+# =============================================================================
+
 use JT\CLI\Command\Dispatcher;
 
 $cli = require_once dirname( __DIR__ ) . '/src/bootstrap.php';
