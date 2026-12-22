@@ -7,7 +7,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Runs `zshaddhistory` from .zshrc in a clean zsh, without sourcing the rest of it.
  */
-class HotlineHistoryFilterTest extends TestCase {
+class AgentHistoryFilterTest extends TestCase {
 	private const UUID = '14e4d8a9-7fb9-42f8-b53a-470fa567ce09';
 
 	private function isSaved( string $line ): bool {
@@ -21,12 +21,12 @@ class HotlineHistoryFilterTest extends TestCase {
 		return 0 === $code;
 	}
 
-	#[DataProvider( 'hotlineLines' )]
-	public function testHotlineLaunchesStayOutOfHistory( string $line ): void {
+	#[DataProvider( 'agentLines' )]
+	public function testAgentTypedLinesStayOutOfHistory( string $line ): void {
 		$this->assertFalse( $this->isSaved( $line ) );
 	}
 
-	public static function hotlineLines(): array {
+	public static function agentLines(): array {
 		return [
 			'claude, named'       => [ 'claude --session-id ' . self::UUID . " -n 'hotline: x (work)' --model opus" ],
 			'claude, unnamed'     => [ 'claude --session-id ' . self::UUID . " --model opus '--allowedTools=Bash Read'" ],
@@ -35,6 +35,10 @@ class HotlineHistoryFilterTest extends TestCase {
 			'codex, bare'         => [ 'codex -c check_for_update_on_startup=false' ],
 			'cmux launch script'  => [ 'bash /tmp/hotline-launch-SYZyJ' ],
 			'cmux ready probe'    => [ 'echo __HOTLINE_PTYREADY_1797967115191825644__' ],
+			'cmux-cli ready probe' => [ 'echo __CMUX_PTYREADY_1797963395207801319__' ],
+			'probe after stray input' => [ 'the echo __CMUX_PTYREADY_1783622209834543084__' ],
+			'claude, id not first' => [ 'claude --dangerously-skip-permissions --model x --session-id ' . self::UUID ],
+			'pi worker'           => [ 'pi --model lunaroute/x --session-id ' . self::UUID ],
 		];
 	}
 
@@ -52,6 +56,9 @@ class HotlineHistoryFilterTest extends TestCase {
 			[ 'claude --dangerously-skip-permissions' ],
 			[ 'ls /tmp/hotline-launch-SYZyJ' ],
 			[ "grep -r 'hotline:' ." ],
+			[ 'grep -r __CMUX_PTYREADY_ plugins' ],
+			[ 'pi --session ' . self::UUID ],
+			[ 'claude --help | grep -- --session-id' ],
 		];
 	}
 }

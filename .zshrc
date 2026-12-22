@@ -263,15 +263,16 @@ HISTFILE=~/.zsh_history
 HISTSIZE=10000
 SAVEHIST=10000
 setopt appendhistory
-# The hotline plugin types its launch commands into the shell. Returning 1 keeps
-# them out of history entirely (file, memory, fzf). Each pattern is anchored to
-# the exact leading args hotline uses, so hand-typed claude/codex runs are saved.
+# Agent tooling (hotline, cmux-cli, herdr) types its launch commands and shell
+# readiness probes into the shell. Returning 1 keeps them out of history entirely
+# (file, memory, fzf). A literal --session-id UUID is always preset by a tool;
+# people use --resume. Probes can have stray input stuck to the front.
 zshaddhistory() {
   case $1 in
-    claude\ --session-id\ *) return 1 ;;
+    (claude|pi)\ *--session-id\ ????????-????-????-????-????????????*) return 1 ;;
     codex\ -c\ check_for_update_on_startup=false*) return 1 ;;
     bash\ /tmp/hotline-launch-*) return 1 ;;
-    echo\ __HOTLINE_PTYREADY_*) return 1 ;;
+    *\ __(HOTLINE|CMUX)_PTYREADY_<->__*) return 1 ;;
   esac
   return 0
 }
