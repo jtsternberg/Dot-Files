@@ -59,6 +59,9 @@ export CLAUDE_CATCHUP_YOLO=1
 # account (claude-alt sets CLAUDE_CONFIG_DIR=~/.claude-alt) can reach the other.
 export AGENT_CLAUDE_CONFIG_DIRS="$HOME/.claude:$HOME/.claude-alt"
 
+# Loaded here, not only in .zshrc, so non-interactive agent shells get the keys too (AGENTMAIL_API_KEY etc.).
+test -f "$HOME/.dotfiles/private/.secrets" && source "$HOME/.dotfiles/private/.secrets"
+
 export NVM_DIR="$HOME/.nvm"
 # [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" # This loads nvm
 # Run this command to configure your shell:
