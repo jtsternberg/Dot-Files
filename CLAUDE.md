@@ -35,7 +35,7 @@ Write the failing test first for any behavior change under `src/`, and commit it
 
 - **Shelling seams:** when a class calls another program, inject a stub binary, as `Godo::resolvePath` does with `GODO_DIRMAP_BIN` (`tests/Godo/GodoTest.php`).
 - **Tests that need `bd` behavior** use [bd-fake](https://github.com/jtsternberg/bd-fake) (`npm install -g github:jtsternberg/bd-fake#v0.1.0`, symlinked as `bd` first on the test PATH), not a hand-written stub.
-- **While you work,** run only the tests for what you're changing (`vendor/bin/phpunit <file>`). Run `composer test` once before you commit.
+- **What to run:** Run a test only when your change could make it fail, and be able to say how. Comments, docs, deletions nothing calls and a test that already passed on this exact code need no run. Name the file (`vendor/bin/phpunit <file>`), and run `composer test` only when the change reaches shared code whose callers you can't list.
 - **A slow test is a defect,** because a slow suite gets run less. Put real sleeps, servers, model or network calls and wide file walks behind an injected seam. If one has to be slow, say why in the test.
 
 Tests extend `JT\Tests\TestCase`. To try a command for real, follow `.claude/skills/verify/SKILL.md`.
