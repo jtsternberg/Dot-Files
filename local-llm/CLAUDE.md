@@ -38,8 +38,8 @@ benchmarking.
 
 - **Machine:** Apple M2 Max, 12 cores (8P + 4E), **64 GB unified memory**
   (VRAM == system RAM — the whole pool is shared).
-- **Ollama:** was `0.21.2`. **Target: `0.31`** (needed for MTP / `gemma4:12b-mlx`).
-  Not yet upgraded as of this writing — check `ollama --version` before assuming.
+- **Ollama:** `0.40.25` as of 2026-12-22; run `ollama --version` before assuming a
+  feature. MTP and `gemma4:12b-mlx` need 0.31 or later.
 - **OS/shell:** macOS, zsh. Ollama runs as a **launchd/menubar service** — this
   matters for env vars (see Gotchas).
 - **MLX eligibility:** Ollama's MLX backend needs 0.19+ and 32 GB+ RAM (both met).
@@ -97,9 +97,9 @@ Current install (per `ollama list`; locations from `aimodels why`):
   path — `qwen3.5:35b-a3b-coding-nvfp4` measured **~3 tok/s prompt eval**;
   `qwen3.5:0.8b-nvfp4` got 100 tok/s vs GGUF's 807. The Ollama blog's 2× speedup
   is tied to **M5's GPU Neural Accelerators** — M2 doesn't have them.
-- **Ollama 0.31 / MTP (July 2026, not yet installed):** `gemma4:12b-mlx` claims
+- **Ollama 0.31 / MTP (July 2026):** `gemma4:12b-mlx` claims
   ~90% faster via multi-token prediction (on by default). New 12b size class.
-  Untested — needs the 0.31 upgrade first.
+  Not benchmarked on this machine.
 
 ---
 
@@ -205,11 +205,10 @@ lists. See `~/.dotfiles/CLAUDE.md` for the full workflow. For local-LLM work:
 
 ## Open items / roadmap
 
-1. **Upgrade Ollama 0.21.2 → 0.31** (unlocks MTP + `gemma4:12b-mlx`).
-2. Benchmark `gemma4:12b-mlx` (MTP) vs `qwen3-coder:latest` for coding once on 0.31.
-3. Run `llmfit bench --all` and compare its measured numbers against our by-hand
+1. Benchmark `gemma4:12b-mlx` (MTP) vs `qwen3-coder:latest` for coding.
+2. Run `llmfit bench --all` and compare its measured numbers against our by-hand
    benchmarks; reconcile any gaps.
-4. Keep the external Notes docs in sync (they predate some MLX findings).
+3. Keep the external Notes docs in sync (they predate some MLX findings).
 
 ---
 
