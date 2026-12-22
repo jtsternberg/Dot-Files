@@ -38,8 +38,6 @@ benchmarking.
 
 - **Machine:** Apple M2 Max, 12 cores (8P + 4E), **64 GB unified memory**
   (VRAM == system RAM — the whole pool is shared).
-- **Ollama:** `0.40.25` as of 2026-12-22; run `ollama --version` before assuming a
-  feature. MTP and `gemma4:12b-mlx` need 0.31 or later.
 - **OS/shell:** macOS, zsh. Ollama runs as a **launchd/menubar service** — this
   matters for env vars (see Gotchas).
 - **MLX eligibility:** Ollama's MLX backend needs 0.19+ and 32 GB+ RAM (both met).
