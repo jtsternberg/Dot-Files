@@ -44,3 +44,6 @@ stripe-webhooks.log
 # Custom commands
 .localshell
 **/.claude/settings.local.json
+
+# Raw tool output saved by the pi-quiet-tools extension; can contain secrets
+.pi/quiet-tools/
