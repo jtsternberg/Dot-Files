@@ -263,10 +263,16 @@ HISTFILE=~/.zsh_history
 HISTSIZE=10000
 SAVEHIST=10000
 setopt appendhistory
-# Hotline plugin spawns `claude --session-id <uuid> -n 'hotline: …'` in the shell;
-# returning 1 keeps those out of history entirely (file, memory, fzf).
+# The hotline plugin types its launch commands into the shell. Returning 1 keeps
+# them out of history entirely (file, memory, fzf). Each pattern is anchored to
+# the exact leading args hotline uses, so hand-typed claude/codex runs are saved.
 zshaddhistory() {
-  [[ $1 == claude\ --session-id\ *\ -n\ \'hotline:* ]] && return 1
+  case $1 in
+    claude\ --session-id\ *) return 1 ;;
+    codex\ -c\ check_for_update_on_startup=false*) return 1 ;;
+    bash\ /tmp/hotline-launch-*) return 1 ;;
+    echo\ __HOTLINE_PTYREADY_*) return 1 ;;
+  esac
   return 0
 }
 # https://github.com/ohmyzsh/ohmyzsh/tree/master/plugins/fzf
