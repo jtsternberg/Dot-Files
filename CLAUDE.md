@@ -58,7 +58,7 @@ Work here is done when it is pushed, because unpushed work gets stranded on one 
 
 1. File beads for anything left over, and close what you finished.
 2. If code changed, `composer test` passes.
-3. `git pull --rebase`, then read what you're about to publish: `git log -p --no-color origin/master..HEAD`. Look for anything private. Also run `gitleaks git --log-opts="origin/master..HEAD"` where it's installed; it finds keys, but not hostnames or security notes.
+3. `git pull --rebase`, then read what you're about to publish: `git log -p --no-color origin/master..HEAD`. Look for anything private. Also run `gitleaks git --log-opts="--no-color origin/master..HEAD"` where it's installed. Without `--no-color`, the gitconfig's forced color makes it scan 0 commits and still report "no leaks found", so check the commit count. It finds keys, but not hostnames or security notes.
 4. `bd dolt push` and `git push`, then check that `git status` says you're up to date with origin.
 
 Clean up only the branches and stashes you created. Other agents work in this repo too.
