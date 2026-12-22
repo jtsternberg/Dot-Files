@@ -55,11 +55,16 @@
 #   WATCHDOG_SECONDARY        default /Volumes/Secondary
 #   WATCHDOG_NO_NOTIFY=1      log notifications, don't post them
 #   WATCHDOG_NO_RETIRE=1      report retirement eligibility, don't actually retire
+#   WATCHDOG_STEP_LIMIT       seconds allowed per backup step, default 3600
+#   WATCHDOG_BIN_PREFIX       dir searched before everything else on PATH (stubs)
+#   WATCHDOG_PY               default /usr/bin/python3
+#   WATCHDOG_ASSUME_MOUNTED=1 treat WATCHDOG_SECONDARY as a mounted volume
 #   WATCHDOG_SKIP_DIVERGENCE / _PATCH / _BACKUP / _NETWORK = 1
 # =============================================================================
 
 # launchd hands us a bare environment; everything below needs a real PATH.
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+[[ -n "${WATCHDOG_BIN_PREFIX:-}" ]] && PATH="$WATCHDOG_BIN_PREFIX:$PATH"
 
 set -uo pipefail
 
@@ -83,6 +88,7 @@ OFFSET_FILE="$STATE_DIR/hook.offset"
 RETIRED_MARKER="$STATE_DIR/retired"
 BACKUP_ROOT="$SECONDARY/mempalace-palace-backup"
 PRESERVE_ROOT="$SECONDARY/mempalace-drift-preserve"
+STAGING="$STATE_DIR/staging"          # internal disk; holds the DB copy being checked
 
 readonly DIVERGENCE_THRESHOLD=2000
 # chroma purges embeddings_queue as it flushes, so a rebuilt index replays only
@@ -90,14 +96,17 @@ readonly DIVERGENCE_THRESHOLD=2000
 # backup is the only full copy of the palace's vectors, and its age is the
 # re-mine window after any quarantine or rebuild, so the window is two days
 # rather than the week it used to be. The daily 9:23 run backs up only when the
-# newest copy has reached this age, and PRAGMA quick_check over the external
-# volume costs ~23 minutes of the run that does. Seven kept spans about two
-# weeks at this cadence, so corruption already in the newest copy is still
-# recoverable from an earlier one.
+# newest copy has reached this age. Seven kept spans about two weeks at this
+# cadence, so corruption already in the newest copy is still recoverable from an
+# earlier one.
 readonly BACKUP_MAX_AGE_DAYS=2
 readonly BACKUP_KEEP=7
 readonly MINE_WAIT_SECONDS=1200
-readonly PY=/usr/bin/python3          # stdlib only -- no third-party imports below
+# Each backup step gets this long before it is killed and reported.
+readonly STEP_LIMIT="${WATCHDOG_STEP_LIMIT:-3600}"
+# Left free on the internal disk after staging the database.
+readonly STAGING_RESERVE_KB=$((5 * 1024 * 1024))
+readonly PY="${WATCHDOG_PY:-/usr/bin/python3}"   # stdlib only -- no third-party imports below
 
 mkdir -p "$STATE_DIR" 2>/dev/null
 
@@ -144,6 +153,7 @@ notify_once() {
 volume_mounted() {
     local target="$1" dev parent
     [[ -d "$target" ]] || return 1
+    [[ -n "${WATCHDOG_ASSUME_MOUNTED:-}" ]] && return 0
     dev="$(stat -f %d "$target" 2>/dev/null)"   || return 1
     parent="$(stat -f %d "$(dirname "$target")" 2>/dev/null)" || return 1
     [[ -n "$dev" && "$dev" != "$parent" ]]
@@ -477,6 +487,71 @@ resume_hooks() {
     fi
 }
 
+# Run a command under STEP_LIMIT; exits 124 when it is killed for running over.
+# The command gets its own process group so helpers (rsync forks) die with it.
+# A process stuck in uninterruptible disk I/O ignores even SIGKILL, so the wait
+# after the kill is bounded too.
+readonly LIMIT_PY='
+import os, signal, subprocess, sys
+def stop(*_): sys.exit(143)
+signal.signal(signal.SIGTERM, stop)
+p = subprocess.Popen(sys.argv[2:], start_new_session=True)
+code = None
+try:
+    code = p.wait(timeout=float(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    pass
+finally:
+    if code is None:
+        try: os.killpg(p.pid, signal.SIGKILL)
+        except OSError: pass
+        try: p.wait(timeout=5)
+        except subprocess.TimeoutExpired: pass
+sys.exit(124 if code is None else code if code >= 0 else 128 - code)
+'
+run_limited() { "$PY" -c "$LIMIT_PY" "$STEP_LIMIT" "$@"; }
+
+# "copy SRC DST" writes DST; "verify SRC DST" fails unless their SHA-256 match.
+# F_NOCACHE keeps DST out of the page cache, so verify reads what the drive
+# stored rather than what was just handed to it.
+readonly COPY_PY='
+import fcntl, hashlib, os, sys
+mode, src, dst = sys.argv[1:4]
+CHUNK = 8 * 1024 * 1024
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb", buffering=0) as f:
+        fcntl.fcntl(f, fcntl.F_NOCACHE, 1)
+        while True:
+            b = f.read(CHUNK)
+            if not b: return h.hexdigest()
+            h.update(b)
+if mode == "copy":
+    with open(src, "rb", buffering=0) as i, open(dst, "wb") as o:
+        fcntl.fcntl(o, fcntl.F_NOCACHE, 1)
+        while True:
+            b = i.read(CHUNK)
+            if not b: break
+            o.write(b)
+        o.flush()
+        fcntl.fcntl(o, fcntl.F_FULLFSYNC)
+else:
+    a, b = digest(src), digest(dst)
+    print("sha256 source=%s copy=%s" % (a, b))
+    sys.exit(0 if a == b else 1)
+'
+
+drop_staging() { rm -rf "${STAGING:?}"; }
+
+# backup_failed <exit code> <what failed>
+backup_failed() {
+    local why="$2 errored"
+    [[ "$1" == 124 ]] && why="$2 hit the ${STEP_LIMIT}s time limit and was stopped"
+    notify "BACKUP FAILED: $why -- see watchdog.log"
+    drop_staging
+    resume_hooks
+}
+
 check_backup() {
     if [[ -n "${WATCHDOG_SKIP_BACKUP:-}" ]]; then log "[4/6] backup: skipped"; return; fi
     if ! volume_mounted "$SECONDARY"; then
@@ -497,6 +572,17 @@ check_backup() {
 
     if [[ "$age" != "never" ]] && (( age < BACKUP_MAX_AGE_DAYS )); then
         log "[4/6] backup: current, nothing to do"
+        return
+    fi
+
+    # A killed run can leave a stale copy behind; clear it before measuring space.
+    drop_staging
+    local db_kb free_kb
+    db_kb="$(( $(stat -f %z "$PALACE/chroma.sqlite3" 2>/dev/null || echo 0) / 1024 ))"
+    free_kb="$(df -Pk "$STATE_DIR" 2>/dev/null | awk 'NR==2 {print $4}')"
+    [[ "$free_kb" =~ ^[0-9]+$ ]] || free_kb=0
+    if (( free_kb < db_kb + STAGING_RESERVE_KB )); then
+        notify "BACKUP FAILED: checking the palace copy needs $(( (db_kb + STAGING_RESERVE_KB) / 1048576 ))G free on the internal disk, only $(( free_kb / 1048576 ))G is"
         return
     fi
 
@@ -538,34 +624,46 @@ check_backup() {
     # API instead, which yields a consistent snapshot. The DB is in rollback-journal
     # mode, so a writer holding its lock makes .backup fail at once unless a busy
     # timeout lets it wait; the hook pause above keeps such writers rare.
+    local rc
     log "[4/6] backup: rsync $PALACE/ -> $partial/ (HNSW segments; started $(date '+%H:%M:%S'))"
-    if ! rsync -a --delete --exclude 'chroma.sqlite3' --exclude 'chroma.sqlite3-*' \
-            "$PALACE/" "$partial/" >>"$LOG" 2>&1; then
-        notify "BACKUP FAILED: rsync of palace segments to $SECONDARY errored -- see watchdog.log"
-        log "[4/6] backup: leaving $partial for inspection"
-        resume_hooks
-        return
-    fi
+    run_limited rsync -a --delete --exclude 'chroma.sqlite3' --exclude 'chroma.sqlite3-*' \
+        "$PALACE/" "$partial/" >>"$LOG" 2>&1; rc=$?
+    if (( rc != 0 )); then backup_failed "$rc" "rsync of palace segments to $SECONDARY"; return; fi
 
-    log "[4/6] backup: sqlite3 .backup chroma.sqlite3 -> $partial/ (started $(date '+%H:%M:%S'))"
-    if ! sqlite3 -cmd '.timeout 120000' "$PALACE/chroma.sqlite3" ".backup '$partial/chroma.sqlite3'" >>"$LOG" 2>&1; then
-        notify "BACKUP FAILED: sqlite3 .backup of chroma.sqlite3 errored -- see watchdog.log"
-        log "[4/6] backup: leaving $partial for inspection"
-        resume_hooks
-        return
-    fi
-    # The copy is taken; quick_check reads only the copy, so mining can resume.
+    # quick_check reads pages in b-tree order, which on a spinning disk is a seek
+    # per page: 2-15 hours for 8G on the USB volume, 26 when something else was
+    # reading it. So the copy is checked on the internal disk, and the external
+    # volume only ever sees one sequential write and one sequential read.
+    local staged="$STAGING/chroma.sqlite3"
+    log "[4/6] backup: sqlite3 .backup chroma.sqlite3 -> $STAGING/ (started $(date '+%H:%M:%S'))"
+    if ! mkdir -m 700 "$STAGING"; then backup_failed 1 "creating $STAGING"; return; fi
+    run_limited sqlite3 -cmd '.timeout 120000' "$PALACE/chroma.sqlite3" ".backup '$staged'" >>"$LOG" 2>&1; rc=$?
+    if (( rc != 0 )); then backup_failed "$rc" "sqlite3 .backup of chroma.sqlite3"; return; fi
+    # The copy is taken and everything below reads only the copy, so mining can resume.
     resume_hooks
 
     # An unreadable DB copy is worse than none: it would look like a good backup.
     local qc
-    qc="$(sqlite3 "$partial/chroma.sqlite3" 'PRAGMA quick_check;' 2>&1 | head -1)"
-    if [[ "$qc" != "ok" ]]; then
-        notify "BACKUP FAILED: backed-up chroma.sqlite3 fails quick_check ($qc)"
-        log "[4/6] backup: quick_check=$qc -- leaving $partial for inspection"
+    log "[4/6] backup: quick_check of the staged copy (started $(date '+%H:%M:%S'))"
+    run_limited sqlite3 "$staged" 'PRAGMA quick_check;' >"$STAGING/quick_check.txt" 2>&1; rc=$?
+    if (( rc == 124 )); then backup_failed "$rc" "quick_check of chroma.sqlite3"; return; fi
+    qc="$(head -1 "$STAGING/quick_check.txt")"
+    if (( rc != 0 )) || [[ "$qc" != "ok" ]]; then
+        notify "BACKUP FAILED: the copy of chroma.sqlite3 fails quick_check ($qc) -- check the live palace"
+        head -20 "$STAGING/quick_check.txt" >>"$LOG"
+        drop_staging
         return
     fi
     log "[4/6] backup: chroma.sqlite3 quick_check=ok"
+
+    log "[4/6] backup: copying the checked database -> $partial/ (started $(date '+%H:%M:%S'))"
+    run_limited "$PY" -c "$COPY_PY" copy "$staged" "$partial/chroma.sqlite3" >>"$LOG" 2>&1; rc=$?
+    if (( rc != 0 )); then backup_failed "$rc" "copying chroma.sqlite3 to $SECONDARY"; return; fi
+    log "[4/6] backup: comparing checksums (started $(date '+%H:%M:%S'))"
+    run_limited "$PY" -c "$COPY_PY" verify "$staged" "$partial/chroma.sqlite3" >>"$LOG" 2>&1; rc=$?
+    if (( rc != 0 )); then backup_failed "$rc" "checksum comparison of chroma.sqlite3 on $SECONDARY"; return; fi
+    log "[4/6] backup: chroma.sqlite3 checksum=ok"
+    drop_staging
 
     [[ "$partial" != "$dest" ]] && mv "$partial" "$dest"
     log "[4/6] backup: complete -> $dest ($(du -sh "$dest" 2>/dev/null | awk '{print $1}')) at $(date '+%H:%M:%S')"
@@ -746,8 +844,7 @@ fi
 # logged SKIP with no notification, so the daily backup would stop silently and
 # look healthy. A recorded pid that is dead, or whose process is newer than the
 # lock, is therefore treated as abandoned and taken over. A live holder still
-# wins: a long run is normal here, since PRAGMA quick_check over the external
-# volume takes tens of minutes on a multi-gigabyte palace.
+# wins: a run can take a while on a multi-gigabyte palace, and STEP_LIMIT bounds it.
 lock_holder_alive() {
     local pid
     pid="$(cat "$LOCK_DIR/pid" 2>/dev/null)"
@@ -776,7 +873,7 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     fi
 fi
 printf '%s\n' "$$" >"$LOCK_DIR/pid"
-trap 'resume_hooks "exit"; rm -rf "$LOCK_DIR"' EXIT INT TERM
+trap 'resume_hooks "exit"; drop_staging; rm -rf "$LOCK_DIR"' EXIT INT TERM
 
 log "=== run start (root=$MP_ROOT) ==="
 # A run killed by SIGKILL mid-backup skips the trap and leaves hooks paused.

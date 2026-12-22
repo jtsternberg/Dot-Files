@@ -161,9 +161,7 @@ The backup runs every other day rather than weekly because chroma purges
 measured at 1,223 of 401,254 vectors on 2026-09-16. That makes the backup the
 only full copy of the vectors, and its age the re-mine window after any
 quarantine or rebuild event. The 9:23 run backs up only once the newest copy
-reaches `BACKUP_MAX_AGE_DAYS`, and the run that does costs ~25 minutes, almost
-all of it `PRAGMA quick_check` reading the 3.0G copy back off the external
-volume. Seven dated copies are kept (~5.5G each), about two weeks at this
+reaches `BACKUP_MAX_AGE_DAYS`. Seven dated copies are kept (~9.5G each), about two weeks at this
 cadence, so corruption already present in the newest copy is still recoverable
 from an earlier one. The backup directory is named for what it holds, not for
 how often it runs, so changing the cadence never leaves a stale path behind.
@@ -171,7 +169,11 @@ how often it runs, so changing the cadence never leaves a stale path behind.
 Two things it deliberately does not assume. A backup never file-copies
 `chroma.sqlite3` — the live DB goes through `sqlite3 ".backup"` and a
 `PRAGMA quick_check` gates the `.partial` → dated rename, because macOS
-`/usr/bin/rsync` is openrsync and aborts on a database growing underneath it. And a
+`/usr/bin/rsync` is openrsync and aborts on a database growing underneath it. The
+check runs on a temporary copy on the internal disk (database size plus 5G free
+required), because its random reads take hours on a spinning external drive; the
+checked copy is then written out and compared by SHA-256. Any backup step that runs
+past `WATCHDOG_STEP_LIMIT` (one hour) is stopped and posts a notification. And a
 closed upstream issue is not a shipped fix: release-landed alerts require a release
 published *after* the close, and self-retirement requires **both** #1710 and #2510
 closed with the installed build postdating both. Alerts also fire once per release
