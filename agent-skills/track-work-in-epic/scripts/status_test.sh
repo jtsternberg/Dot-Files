@@ -15,7 +15,7 @@ f="$T/\$(basename "\$dir").json"; [[ -f \$f ]] && cat "\$f" || echo '[]'
 EOF
 chmod +x "$T/bin/bd"
 export PATH="$T/bin:$PATH" HOME="$T/home" SESSION_BEADS_GLOBAL="$T/global" AGENTIC_OVERSEER_STATE="$T/state" CLAUDE_CODE_SESSION_ID=s1
-unset AGENTIC_DEV_ROLE BEADS_DIR
+unset AGENTIC_DEV_ROLE BEADS_DIR CODEX_THREAD_ID CODEX_HOME
 
 out=$(cd "$T/repo" && bash "$STATUS")
 check "no epic: full setup" "## Set up the epic" "$out"
@@ -30,5 +30,15 @@ out=$(cd "$T/repo" && bash "$STATUS")
 check "epic exists: lists it" "repo-1 [open] Repo epic" "$out"
 check "epic exists: short reminder" "Use it." "$out"
 refute "epic exists: no setup steps" "## Set up the epic" "$out"
+
+rm "$T/repo.json"
+out=$(cd "$T/repo" && env -u CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID=c1 bash "$STATUS")
+check "codex: labels with the Codex thread id" "label add <epic-id> session:c1" "$out"
+
+mkdir -p "$T/home/.codex/sessions/2026/12/22"
+printf '%s\n' '{"cmd":"bd -C '"$T"'/other list"}' >"$T/home/.codex/sessions/2026/12/22/rollout-2026-12-22T10-00-00-c2.jsonl"
+mkdir -p "$T/other/.beads"; echo '[{"id":"other-1","status":"open","title":"Other epic"}]' >"$T/other.json"
+out=$(cd /tmp && env -u CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID=c2 bash "$STATUS")
+check "codex: finds dbs named in the rollout" "other-1 [open] Other epic" "$out"
 
 exit $fail

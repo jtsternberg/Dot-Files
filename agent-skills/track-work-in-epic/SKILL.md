@@ -11,6 +11,8 @@ Compaction summaries drop queue items. The epic is the record of work in progres
 
 !`bash ${CLAUDE_SKILL_DIR}/scripts/status || true`
 
+Under Codex, or if no status appears above, run `bash <this skill's directory>/scripts/status` and follow what it prints.
+
 ## Keep it current
 
 - **One child per todo, the moment it exists**: steps you plan, items you defer, questions waiting on the user, follow-ups you promise. `env -u BEADS_DIR bd -C <db> create "<todo>" --parent <epic-id>`.
@@ -20,7 +22,7 @@ Compaction summaries drop queue items. The epic is the record of work in progres
 
 ## After a compaction
 
-A post-compact hook prints the beads labeled with this session. Before acting:
+A post-compact hook prints the beads labeled with this session (Codex has no such hook: run the status script above). Before acting:
 
 1. `bd -C <db> show <epic-id>` and `bd -C <db> list --parent <epic-id>`.
 2. Compare with the summary. Where they disagree, trust the epic and check the work itself (git log, files, PRs) to settle it.

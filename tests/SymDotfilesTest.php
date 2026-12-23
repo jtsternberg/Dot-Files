@@ -84,4 +84,39 @@ class SymDotfilesTest extends TestCase
 		$this->assertFileDoesNotExist($destination . '/.agents/skills/claude-only');
 		$this->assertStringContainsString('is not dual-harness portable', implode("\n", $output));
 	}
+
+	public function testClaudeOnlySyntaxNeedsACodexFallback(): void
+	{
+		$fixture = $this->graveyardRoot . '/symdotfiles-fallback-fixture';
+		$destination = $this->graveyardRoot . '/symdotfiles-fallback-home';
+		$skills = [
+			'inline-cmd' => "Status:\n\n!`bash scripts/status`\n",
+			'skill-dir' => "Run `bash \${CLAUDE_SKILL_DIR}/scripts/tool`.\n",
+			'arguments' => "Arguments: \$ARGUMENTS\n",
+			'with-fallback' => "!`bash \${CLAUDE_SKILL_DIR}/scripts/status`\n\nCodex: run `bash <this skill's directory>/scripts/status`.\n",
+		];
+		foreach ($skills as $name => $body) {
+			mkdir($fixture . '/agent-skills/' . $name, 0777, true);
+			file_put_contents(
+				$fixture . '/agent-skills/' . $name . '/SKILL.md',
+				"---\nname: $name\ndescription: Fixture.\n---\n\n" . $body
+			);
+		}
+		mkdir($destination, 0777, true);
+
+		$command = implode(' ', [
+			escapeshellarg(PHP_BINARY),
+			escapeshellarg(Paths::path('symdotfiles')),
+			escapeshellarg('--dir=' . $fixture),
+			escapeshellarg('--destination=' . $destination),
+		]);
+		exec($command . ' 2>&1', $output, $exitCode);
+
+		$this->assertSame(0, $exitCode, implode("\n", $output));
+		foreach (['inline-cmd', 'skill-dir', 'arguments'] as $name) {
+			$this->assertFileDoesNotExist($destination . '/.agents/skills/' . $name, $name);
+			$this->assertStringContainsString("Repo skill ($name) is not dual-harness portable", implode("\n", $output));
+		}
+		$this->assertSame($fixture . '/agent-skills/with-fallback', readlink($destination . '/.agents/skills/with-fallback'));
+	}
 }

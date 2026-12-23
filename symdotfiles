@@ -326,8 +326,23 @@ function repo_skill_portability_errors( $skill_md ) {
 			continue;
 		}
 		$markdown = file_get_contents( $markdown_file->getPathname() );
-		if ( false !== $markdown && false !== strpos( $markdown, '${CLAUDE_PLUGIN_ROOT}' ) ) {
-			$errors[] = basename( $markdown_file->getPathname() ) . ' depends on ${CLAUDE_PLUGIN_ROOT}';
+		if ( false === $markdown ) {
+			continue;
+		}
+		$file = basename( $markdown_file->getPathname() );
+		if ( false !== strpos( $markdown, '${CLAUDE_PLUGIN_ROOT}' ) ) {
+			$errors[] = "$file depends on \${CLAUDE_PLUGIN_ROOT}";
+		}
+		// Codex leaves these unexpanded, so the file has to tell Codex what to do instead.
+		$claude_only = array(
+			'inline ! command'    => (bool) preg_match( '/(^|\s)!`[^`]+`/m', $markdown ),
+			'${CLAUDE_SKILL_DIR}' => false !== strpos( $markdown, '${CLAUDE_SKILL_DIR}' ),
+			'$ARGUMENTS'          => (bool) preg_match( '/\$ARGUMENTS\b/', $markdown ),
+		);
+		if ( false === stripos( $markdown, 'codex' ) ) {
+			foreach ( array_keys( array_filter( $claude_only ) ) as $syntax ) {
+				$errors[] = "$file uses $syntax with no Codex fallback";
+			}
 		}
 	}
 

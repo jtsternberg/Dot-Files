@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Find the beads labeled as a Claude Code session's work. Shared by the track-work-in-epic skill
+# Find the beads labeled as a Claude Code or Codex session's work. Shared by the track-work-in-epic skill
 # and the post-compact hook so both look in the same places.
 #   find-session-beads [--session ID] [--cwd DIR] [--transcript PATH]
 # Prints, one per line:
@@ -8,7 +8,7 @@
 #   HOME_DB <dir>          where a new epic belongs: nearest repo db, else the global db
 #   BEAD - <id> [<status>] <title>  (db: <dir>)
 # Fails open with no BEAD lines; each bd call is capped at 3 s.
-sid=${CLAUDE_CODE_SESSION_ID:-}; cwd=$PWD; transcript=""
+sid=${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}; cwd=$PWD; transcript=""
 while [[ $# -gt 0 ]]; do
   case $1 in --session) sid=$2; shift ;; --cwd) cwd=$2; shift ;; --transcript) transcript=$2; shift ;; esac
   shift
@@ -17,7 +17,7 @@ done
 GLOBAL=${SESSION_BEADS_GLOBAL:-$HOME/.beads-global}
 STATE=${AGENTIC_OVERSEER_STATE:-$HOME/.local/state/agentic-overseer}
 role=${AGENTIC_DEV_ROLE:-}
-[[ -z "$transcript" ]] && for f in "$HOME"/.claude/projects/*/"$sid".jsonl; do [[ -f "$f" ]] && { transcript=$f; break; }; done
+[[ -z "$transcript" ]] && for f in "$HOME"/.claude/projects/*/"$sid".jsonl "${CODEX_HOME:-$HOME/.codex}"/sessions/*/*/*/rollout-*-"$sid".jsonl; do [[ -f "$f" ]] && { transcript=$f; break; }; done
 
 labels=("session:$sid")
 # An agentic overseer keeps its state-dir id across resumes and handoffs (its claude-session file
