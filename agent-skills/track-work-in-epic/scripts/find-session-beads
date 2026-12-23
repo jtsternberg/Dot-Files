@@ -32,8 +32,12 @@ else
 fi
 
 dirs=()
-# ~/.beads is bd's machine state (shared-server, registry), not a database; only a db has metadata.json.
-is_db() { [[ -f "$1/.beads/metadata.json" ]]; }
+# A db has metadata.json plus its data: a server-mode db keeps data on the server, an embedded one in
+# .beads/embeddeddolt. ~/.beads (bd's machine state) has neither; a git worktree has the tracked config only.
+is_db() {
+  [[ -f "$1/.beads/metadata.json" ]] || return 1
+  [[ -d "$1/.beads/embeddeddolt" ]] || grep -q '"dolt_mode": *"server"' "$1/.beads/metadata.json"
+}
 add_dir() {
   local d=${1/#\~/$HOME}; d=${d//\$HOME/$HOME}; d=${d//\$\{HOME\}/$HOME}
   is_db "$d" || return 0
