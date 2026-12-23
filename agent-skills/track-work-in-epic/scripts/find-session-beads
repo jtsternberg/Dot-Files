@@ -32,14 +32,16 @@ else
 fi
 
 dirs=()
+# ~/.beads is bd's machine state (shared-server, registry), not a database; only a db has metadata.json.
+is_db() { [[ -f "$1/.beads/metadata.json" ]]; }
 add_dir() {
   local d=${1/#\~/$HOME}; d=${d//\$HOME/$HOME}; d=${d//\$\{HOME\}/$HOME}
-  [[ -d "$d/.beads" ]] || return 0
+  is_db "$d" || return 0
   d=$(cd "$d" 2>/dev/null && pwd -P) || return 0
   local x; for x in "${dirs[@]}"; do [[ "$x" == "$d" ]] && return 0; done
   dirs+=("$d")
 }
-d=$cwd; while [[ -n "$d" && "$d" != / ]]; do [[ -d "$d/.beads" ]] && { add_dir "$d"; break; }; d=$(dirname "$d"); done
+d=$cwd; while [[ -n "$d" && "$d" != / ]]; do is_db "$d" && { add_dir "$d"; break; }; d=$(dirname "$d"); done
 add_dir "$GLOBAL"
 home_db=${dirs[0]:-$GLOBAL}
 [[ -n "${BEADS_DIR:-}" ]] && add_dir "$(dirname "$BEADS_DIR")"
