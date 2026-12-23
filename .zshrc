@@ -346,9 +346,6 @@ export AGENT_BROWSER_IDLE_TIMEOUT_MS=600000
 
 # 1Password CLI completions load lazily from the dotfiles-completions plugin.
 
-# https://pages.tobi.lutke.com/try/
-(( $+commands[try] )) && eval "$(try init ~/src/tries)"
-
 # drplr CLI (https://github.com/jtsternberg/drplr) completions
 [[ -z $DOTFILES_SKIP_DRPLR ]] && whence -p drplr >/dev/null && eval "$(drplr completions zsh)"
 
