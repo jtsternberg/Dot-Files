@@ -17,11 +17,17 @@ use JT\Helpers\Ollama;
  * REVIEW_MODEL* and REVIEW_ADVISOR_MODEL*. An advisor of `none` (or none
  * configured) skips the second review, which is how a store without a
  * reasoning model degrades.
+ *
+ * REVIEW_THINK* sets the configured primary's `think` (off, or a level such as
+ * medium). A thinking model given no level thinks at its default, and on
+ * 2026-12-23 qwen4:35b-a3b-nvfp4 spent all 5 rounds' budgets there: an empty
+ * review after 595s. With `medium` through pi it found 5/5 twice.
  */
 class LocalReview {
 
 	const PRIMARY_PREFIX = 'REVIEW_MODEL';
 	const ADVISOR_PREFIX = 'REVIEW_ADVISOR_MODEL';
+	const THINK_PREFIX   = 'REVIEW_THINK';
 
 	const DEFAULT_PRIMARY = 'qwen3-coder:latest';
 
@@ -38,6 +44,9 @@ class LocalReview {
 	const ADVISOR_NUM_PREDICT = 16384;
 
 	const PRIMARY_NUM_PREDICT = 4096;
+
+	/** Thinking shares num_predict with the answer, so a thinking primary gets the advisor's budget per turn. */
+	const PRIMARY_THINK_NUM_PREDICT = 16384;
 
 	const MIN_CTX = 8192;
 	const MAX_CTX = 262144;
@@ -91,10 +100,16 @@ class LocalReview {
 
 		$primaryModel = $this->resolvePrimary( $primary );
 		$advisorModel = $this->resolveAdvisor( $advisor );
+		// The level belongs to the configured model; Ollama rejects `think` for a model without thinking.
+		$think      = null === $primary || '' === trim( $primary ) ? $this->resolveThink() : null;
+		$numPredict = null !== $think && false !== $think ? self::PRIMARY_THINK_NUM_PREDICT : self::PRIMARY_NUM_PREDICT;
 
 		$progress && $progress( 'primary', $primaryModel );
-		// Every re-check turn carries the earlier replies, so the conversation grows each round.
-		$primaryResult = $this->runPrimary( $primaryModel, $diff, $this->numCtx( $diff, ( self::MAX_RECHECKS + 1 ) * self::PRIMARY_NUM_PREDICT / 2 ) );
+		// Every re-check turn carries the earlier replies, so the conversation grows each round;
+		// the thinking itself is not carried back, so it needs room for one turn only.
+		$history       = ( self::MAX_RECHECKS + 1 ) * self::PRIMARY_NUM_PREDICT / 2;
+		$replyTokens   = self::PRIMARY_NUM_PREDICT === $numPredict ? $history : $history + $numPredict;
+		$primaryResult = $this->runPrimary( $primaryModel, $diff, $this->numCtx( $diff, (int) $replyTokens ), $think, $numPredict );
 		// Both together are ~45GB; loading the advisor beside the primary thrashes the machine.
 		$this->ollama()->unload( $primaryModel );
 
@@ -110,10 +125,13 @@ class LocalReview {
 		return [ 'error' => null, 'errorType' => null, 'primary' => $primaryResult, 'advisor' => $advisorResult ];
 	}
 
-	private function runPrimary( string $model, string $diff, int $numCtx ): array {
+	private function runPrimary( string $model, string $diff, int $numCtx, bool|string|null $think, int $numPredict ): array {
 		$started   = microtime( true );
 		$messages  = [ [ 'role' => 'user', 'content' => self::REVIEW_PROMPT . "\n\n" . $diff ] ];
-		$request   = [ 'options' => [ 'temperature' => 0, 'num_ctx' => $numCtx, 'num_predict' => self::PRIMARY_NUM_PREDICT ] ];
+		$request   = [ 'options' => [ 'temperature' => 0, 'num_ctx' => $numCtx, 'num_predict' => $numPredict ] ];
+		if ( null !== $think ) {
+			$request['think'] = $think;
+		}
 		$review    = null;
 		$rounds    = 0;
 		$confident = false;
@@ -142,8 +160,14 @@ class LocalReview {
 				+ [ 'rounds' => $rounds, 'confident' => $confident ];
 		}
 		[ $final ] = $this->stripConfident( trim( (string) $reply['content'] ) );
+		$review    = '' === $final ? $review : $final;
 
-		return $this->result( $model, '' === $final ? $review : $final, $started ) + [ 'rounds' => $rounds, 'confident' => $confident ];
+		if ( '' === trim( (string) $review ) ) {
+			return $this->result( $model, null, $started, 'the primary returned no review; a thinking model likely spent its whole num_predict budget reasoning (set REVIEW_THINK)', 'empty' )
+				+ [ 'rounds' => $rounds, 'confident' => $confident ];
+		}
+
+		return $this->result( $model, $review, $started ) + [ 'rounds' => $rounds, 'confident' => $confident ];
 	}
 
 	private function runAdvisor( string $model, string $diff, int $numCtx ): array {
@@ -196,6 +220,18 @@ class LocalReview {
 		$ctx    = (int) ( ceil( $tokens / 2048 ) * 2048 );
 
 		return max( self::MIN_CTX, min( self::MAX_CTX, $ctx ) );
+	}
+
+	/** False for off, true for a bare on, a level string as given, null when unset (send no `think`). */
+	private function resolveThink(): bool|string|null {
+		$value = strtolower( trim( $this->resolve( null, self::THINK_PREFIX, '' ) ) );
+
+		return match ( true ) {
+			'' === $value                                           => null,
+			in_array( $value, [ 'off', 'false', 'no', '0' ], true ) => false,
+			in_array( $value, [ 'on', 'true', 'yes', '1' ], true )  => true,
+			default                                                 => $value,
+		};
 	}
 
 	private function resolve( ?string $model, string $prefix, string $default ): string {

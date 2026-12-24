@@ -175,6 +175,58 @@ final class LocalReviewTest extends TestCase {
 		$this->assertNull( $local->resolveAdvisor() );
 	}
 
+	public function testTheStoresThinkLevelGoesToItsConfiguredPrimaryWithARoomierBudget(): void {
+		$config = [ 'REVIEW_MODEL_SD' => 'thinker', 'REVIEW_THINK_SD' => 'medium', 'REVIEW_THINK_LOCAL' => 'off' ];
+		$ollama = new StubReviewOllama( $config, '/Volumes/AI-LAB/ollama/models', [ 'thinker' => [ StubReviewOllama::reply( "list\nCONFIDENT" ) ] ] );
+
+		( new LocalReview( $ollama, '/home/jt' ) )->review( self::DIFF, null, 'none' );
+
+		$request = $this->callFor( $ollama, 'thinker' )['request'];
+		$this->assertSame( 'medium', $request['think'] );
+		$this->assertSame( LocalReview::PRIMARY_THINK_NUM_PREDICT, $request['options']['num_predict'] );
+		$this->assertGreaterThan( LocalReview::PRIMARY_THINK_NUM_PREDICT, $request['options']['num_ctx'] );
+	}
+
+	public function testAThinkOfOffDisablesThinkingAndKeepsTheShortBudget(): void {
+		$config = [ 'REVIEW_MODEL_LOCAL' => 'thinker', 'REVIEW_THINK_LOCAL' => 'off' ];
+		$ollama = new StubReviewOllama( $config, '/home/jt/.ollama-local', [ 'thinker' => [ StubReviewOllama::reply( "list\nCONFIDENT" ) ] ] );
+
+		( new LocalReview( $ollama, '/home/jt' ) )->review( self::DIFF, null, 'none' );
+
+		$request = $this->callFor( $ollama, 'thinker' )['request'];
+		$this->assertFalse( $request['think'] );
+		$this->assertSame( LocalReview::PRIMARY_NUM_PREDICT, $request['options']['num_predict'] );
+	}
+
+	public function testWithNoThinkConfiguredThePrimaryRequestCarriesNoThink(): void {
+		$ollama = new StubReviewOllama( [ 'REVIEW_MODEL' => 'coder' ], false, [ 'coder' => [ StubReviewOllama::reply( "list\nCONFIDENT" ) ] ] );
+
+		( new LocalReview( $ollama, '/home/jt' ) )->review( self::DIFF, null, 'none' );
+
+		$this->assertArrayNotHasKey( 'think', $this->callFor( $ollama, 'coder' )['request'] );
+	}
+
+	public function testAnExplicitPrimaryIgnoresTheStoresThinkLevel(): void {
+		// The level belongs to the configured model: sent to a model without thinking, Ollama rejects the request.
+		$config = [ 'REVIEW_MODEL' => 'thinker', 'REVIEW_THINK' => 'medium' ];
+		$ollama = new StubReviewOllama( $config, false, [ 'other' => [ StubReviewOllama::reply( "list\nCONFIDENT" ) ] ] );
+
+		( new LocalReview( $ollama, '/home/jt' ) )->review( self::DIFF, 'other', 'none' );
+
+		$request = $this->callFor( $ollama, 'other' )['request'];
+		$this->assertArrayNotHasKey( 'think', $request );
+		$this->assertSame( LocalReview::PRIMARY_NUM_PREDICT, $request['options']['num_predict'] );
+	}
+
+	public function testAnEmptyPrimaryReviewIsAnErrorThatNamesTheOutputBudget(): void {
+		$ollama = new StubReviewOllama( [], false, [ 'primary' => [ StubReviewOllama::reply( '' ) ] ] );
+
+		$result = $this->review( $ollama, self::DIFF, 'primary', 'none' );
+
+		$this->assertSame( 'empty', $result['primary']['errorType'] );
+		$this->assertStringContainsString( 'num_predict', $result['primary']['error'] );
+	}
+
 	public function testWithNoConfigThereIsNoAdvisor(): void {
 		$review = new LocalReview( new StubReviewOllama(), '/home/jt' );
 

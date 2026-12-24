@@ -40,7 +40,7 @@ final class LocalReviewCommand {
 		?string $base = null,
 		#[Option( description: 'Read the diff from stdin' )]
 		bool $stdin = false,
-		#[Option( description: 'Primary model (default: REVIEW_MODEL_SD / REVIEW_MODEL_LOCAL from the shared config, per store)', valueName: 'model' )]
+		#[Option( description: 'Primary model (default: REVIEW_MODEL_SD / REVIEW_MODEL_LOCAL from the shared config, per store, with thinking from REVIEW_THINK_SD / REVIEW_THINK_LOCAL)', valueName: 'model' )]
 		?string $primary = null,
 		#[Option( description: 'Advisor model, or none (default: REVIEW_ADVISOR_MODEL_SD / REVIEW_ADVISOR_MODEL_LOCAL; none configured skips it)', valueName: 'model' )]
 		?string $advisor = null,
