@@ -9,7 +9,7 @@ use JT\CLI\Helpers;
 
 #[Program(
 	name: 'local-review',
-	description: 'Review a diff with two local Ollama models: a fast primary that re-checks itself until confident, then a reasoning advisor.',
+	description: 'Review a diff with two local Ollama models: a primary (a fast model re-checks itself until confident; a thinking model takes one pass), then a reasoning advisor.',
 )]
 final class LocalReviewCommand {
 
@@ -54,7 +54,7 @@ final class LocalReviewCommand {
 
 		$result = $this->reviewer()->review( (string) $input, $primary, $advisor, function ( string $role, string $model ): void {
 			$this->cli->msgStderr( 'primary' === $role
-				? "Reviewing with {$model}, re-checking until it is confident..."
+				? "Reviewing with {$model}..."
 				: "Reviewing with {$model} (a reasoning model; this takes minutes)..." );
 		} );
 

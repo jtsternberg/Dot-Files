@@ -19,9 +19,11 @@ use JT\Helpers\Ollama;
  * reasoning model degrades.
  *
  * REVIEW_THINK* sets the configured primary's `think` (off, or a level such as
- * medium). A thinking model given no level thinks at its default, and on
+ * low). A thinking model given no level thinks at its default, and on
  * 2026-12-23 qwen4:35b-a3b-nvfp4 spent all 5 rounds' budgets there: an empty
- * review after 595s. With `medium` through pi it found 5/5 twice.
+ * review after 595s. A thinking primary reviews in one pass: on 2026-12-24/26
+ * the re-check loop padded its list (16 items for 5 bugs at medium, 913s) while
+ * one pass at low found the same 5 with one extra item in 260s.
  */
 class LocalReview {
 
@@ -132,6 +134,10 @@ class LocalReview {
 		if ( null !== $think ) {
 			$request['think'] = $think;
 		}
+
+		if ( null !== $think && false !== $think ) {
+			return $this->singlePass( $model, $messages, $request, $started );
+		}
 		$review    = null;
 		$rounds    = 0;
 		$confident = false;
@@ -168,6 +174,20 @@ class LocalReview {
 		}
 
 		return $this->result( $model, $review, $started ) + [ 'rounds' => $rounds, 'confident' => $confident ];
+	}
+
+	private function singlePass( string $model, array $messages, array $request, float $started ): array {
+		$reply = $this->ollama()->chatMessages( $model, $messages, Ollama::DEFAULT_URL, self::TIMEOUT_SECONDS, $request );
+		if ( null !== $reply['error'] ) {
+			return $this->result( $model, null, $started, (string) $reply['error'], (string) $reply['errorType'] );
+		}
+
+		[ $review ] = $this->stripConfident( trim( (string) $reply['content'] ) );
+		if ( '' === $review ) {
+			return $this->result( $model, null, $started, 'the primary returned no review; it likely spent its whole num_predict budget reasoning', 'empty' );
+		}
+
+		return $this->result( $model, $review, $started );
 	}
 
 	private function runAdvisor( string $model, string $diff, int $numCtx ): array {

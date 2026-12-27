@@ -187,6 +187,27 @@ final class LocalReviewTest extends TestCase {
 		$this->assertGreaterThan( LocalReview::PRIMARY_THINK_NUM_PREDICT, $request['options']['num_ctx'] );
 	}
 
+	public function testAThinkingPrimaryReviewsInOnePassWithoutRechecks(): void {
+		$config = [ 'REVIEW_MODEL' => 'thinker', 'REVIEW_THINK' => 'low' ];
+		$ollama = new StubReviewOllama( $config, false, [ 'thinker' => [ StubReviewOllama::reply( "1. line 12: the bug\n" ) ] ] );
+
+		$result = ( new LocalReview( $ollama, '/home/jt' ) )->review( self::DIFF, null, 'none' );
+
+		$this->assertSame( [ 'chat:thinker', 'unload:thinker' ], $ollama->sequence() );
+		$this->assertSame( '1. line 12: the bug', $result['primary']['review'] );
+		$this->assertArrayNotHasKey( 'rounds', $result['primary'] );
+	}
+
+	public function testAnEmptyThinkingPassIsAnErrorThatNamesTheOutputBudget(): void {
+		$config = [ 'REVIEW_MODEL' => 'thinker', 'REVIEW_THINK' => 'low' ];
+		$ollama = new StubReviewOllama( $config, false, [ 'thinker' => [ StubReviewOllama::reply( '' ) ] ] );
+
+		$result = ( new LocalReview( $ollama, '/home/jt' ) )->review( self::DIFF, null, 'none' );
+
+		$this->assertSame( 'empty', $result['primary']['errorType'] );
+		$this->assertStringContainsString( 'num_predict', $result['primary']['error'] );
+	}
+
 	public function testAThinkOfOffDisablesThinkingAndKeepsTheShortBudget(): void {
 		$config = [ 'REVIEW_MODEL_LOCAL' => 'thinker', 'REVIEW_THINK_LOCAL' => 'off' ];
 		$ollama = new StubReviewOllama( $config, '/home/jt/.ollama-local', [ 'thinker' => [ StubReviewOllama::reply( "list\nCONFIDENT" ) ] ] );
@@ -196,6 +217,8 @@ final class LocalReviewTest extends TestCase {
 		$request = $this->callFor( $ollama, 'thinker' )['request'];
 		$this->assertFalse( $request['think'] );
 		$this->assertSame( LocalReview::PRIMARY_NUM_PREDICT, $request['options']['num_predict'] );
+		// With thinking off it is a fast primary again, so the re-check loop and final turn still run.
+		$this->assertSame( [ 'chat:thinker', 'chat:thinker', 'unload:thinker' ], $ollama->sequence() );
 	}
 
 	public function testWithNoThinkConfiguredThePrimaryRequestCarriesNoThink(): void {

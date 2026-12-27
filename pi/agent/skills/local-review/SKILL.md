@@ -7,7 +7,8 @@ description: Review code changes with two local models and merge their findings 
 
 `local-review` runs two local Ollama models one after the other, never side by
 side. A fast primary reviews the diff and re-checks its own list until it says
-it is confident. Then a reasoning advisor reviews the same diff once. Each one
+it is confident; a primary configured to think reviews it in one pass instead.
+Then a reasoning advisor reviews the same diff once. Each one
 catches bugs the other misses, so your job is to merge the two lists and check
 every finding against the code.
 
@@ -50,5 +51,5 @@ so say so in your report.
 
 List the findings that held up, most severe first. Give each its file and line,
 the concrete failure, and which model(s) found it. Then list what you dropped
-and why, in one line each. Say which models ran and whether the primary reached
-`confident`.
+and why, in one line each. Say which models ran and, when the primary re-checked
+itself, whether it reached `confident`.

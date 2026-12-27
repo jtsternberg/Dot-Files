@@ -252,9 +252,11 @@ cap with `num_predict`; `think:false` on reasoning models. Working references:
   missed. Models resolve per store from `REVIEW_MODEL*` /
   `REVIEW_ADVISOR_MODEL*`; an advisor of `none` skips the second pass.
   `REVIEW_THINK*` sets a thinking primary's `think` (`off` or a level such as
-  `medium`) and raises its per-turn `num_predict`; left unset, qwen4 nvfp4
-  reasoned through every budget and returned an empty review. It is not sent
-  with an explicit `--primary`. The
+  `low`), raises its `num_predict`, and makes it one pass with no re-check:
+  left unset, qwen4 nvfp4 reasoned through every budget and returned an empty
+  review; with the loop at `medium` it padded 5 bugs into 16 items (913s), and
+  one pass at `low` gave the 5 plus one extra (260s). It is not sent with an
+  explicit `--primary`. The
   pi-only `local-review` skill (`pi/agent/skills/`) runs it and merges the two
   lists against the code.
 - `~/.dotfiles/bin/llmsummarize` — a wrapper that runs `local-llm-summarize`
