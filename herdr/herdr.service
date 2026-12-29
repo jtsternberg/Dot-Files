@@ -28,6 +28,11 @@ After=default.target
 
 [Service]
 Type=simple
+# Clients can start a server outside systemd (e.g. right after an OOM kill), and
+# `herdr server` exits 1 when one is already up. Wait for it to exit, then take
+# over. `herdr status server` exits 0 either way, so match its output.
+ExecStartPre=/bin/sh -c 'while %h/.local/bin/herdr status server 2>/dev/null | grep -q "^status: running"; do sleep 30; done'
+TimeoutStartSec=infinity
 ExecStart=%h/.local/bin/herdr server
 ExecStop=%h/.local/bin/herdr server stop
 Restart=on-failure
